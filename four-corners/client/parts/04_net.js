@@ -58,8 +58,12 @@ function renderLobby(){
   const n=G.net;if(!n)return;
   const list=n.host?n.lobbyList:(n.lobbyList||[]);
   const found=n.host||n.hostPeer;
+  /* only redraw when something visible changed, so buttons are not replaced mid-click */
+  const sig=JSON.stringify([n.host,n.code,!!n.peer,!!found,list.map(l=>[l[0],l[1]])]);
+  if(sig===n.lobbySig&&G.screen==='lobby'&&ov.style.display==='flex'&&ov.querySelector('.code'))return;
+  n.lobbySig=sig;
   openOv(`<div class="card"><h2>${n.host?'Your online game':'Joined game'}</h2>
-    <p class="sub">${n.host?'Give your friends this code. They open this same page on claude.ai, choose Play online, and join with it.':'You are in. The host starts the game when everyone is ready.'}</p>
+    <p class="sub">${n.host?(roomApi&&roomApi.selfHosted?'Give your friends this code. They open this same link, choose Play online, and join with it.':'Give your friends this code. They open this same page on claude.ai, choose Play online, and join with it.'):'You are in. The host starts the game when everyone is ready.'}</p>
     <div class="code">${esc(n.code)}</div>
     <ul class="plist">${list.length?list.map((l,i)=>`<li><span class="dot" style="background:${HERO_COLORS[i]}"></span><b>${esc(l[0])}</b><span class="hint" style="margin:0">${CLASSES[l[1]]?CLASSES[l[1]].name:''}${i===0?' · host':''}</span></li>`).join(''):''}
       ${!found?'<li class="hint" style="margin:0">Looking for the host… check the code if this takes long.</li>':''}
@@ -112,10 +116,10 @@ function applyHeroState(h,st){
   if(inDuel&&G.phase==='duel'&&Array.isArray(st[13]))netShots(h,st[13]);
 }
 function netLerp(h,dt){if(Math.hypot(h.nx-h.x,h.ny-h.y)>80){h.x=h.nx;h.y=h.ny;}else{const k=1-Math.exp(-14*dt);h.x+=(h.nx-h.x)*k;h.y+=(h.ny-h.y)*k;}}
-function netShot(h,type,a){
+function netShot(h,type,a,hv){
   if(!G.net||G.phase!=='duel'||!h.local)return;
   const s=h.stats;h.shotSeq++;
-  h.shots.push([h.shotSeq,TYPES.indexOf(type),Math.round(h.x),Math.round(h.y),Math.round(a*1000)/1000,Math.round(s.dmg*10)/10,Math.round(s.projSpeed),Math.round(s.range),s.pierce,Math.round(s.aoe),s.multishot,Math.round(s.arc*100)/100,Math.round(s.crit*100)/100,s.critMult]);
+  h.shots.push([h.shotSeq,TYPES.indexOf(type),Math.round(h.x),Math.round(h.y),Math.round(a*1000)/1000,Math.round(s.dmg*10)/10,Math.round(s.projSpeed),Math.round(s.range),s.pierce,Math.round(s.aoe),s.multishot,Math.round(s.arc*100)/100,Math.round(s.crit*100)/100,s.critMult,hv?1:0]);
   if(h.shots.length>6)h.shots.shift();
 }
 function netShots(h,list){
@@ -124,8 +128,8 @@ function netShots(h,list){
     const type=TYPES[r[1]],s={dmg:r[5],projSpeed:r[6],range:r[7],pierce:r[8],aoe:r[9],multishot:r[10],arc:r[11],crit:r[12],critMult:r[13],lowHpDmg:0,bossDmg:0,lifesteal:0};
     const tg=heroTargets(h).filter(t=>t.local);
     h.aim=r[4];h.swingT=0.2;
-    if(type==='melee')meleeSwing(h,r[2],r[3],r[4],s,tg);
-    else{const n=s.multishot,spread=type==='dagger'?0.17:(type==='arrow'?0.07:0.14);for(let i=0;i<n;i++)spawnProj(h,type,r[4]+(i-(n-1)/2)*spread,s,true,r[2],r[3]);}
+    if(type==='melee')meleeSwing(h,r[2],r[3],r[4],s,tg,!!r[14]);
+    else{const n=s.multishot,spread=type==='dagger'?0.17:(type==='arrow'?0.07:(type==='bolt'?0.11:0.14));for(let i=0;i<n;i++)spawnProj(h,type,r[4]+(i-(n-1)/2)*spread,s,true,r[2],r[3]);}
   }
 }
 function netApply(){

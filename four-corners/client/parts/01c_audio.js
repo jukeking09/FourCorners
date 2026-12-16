@@ -31,6 +31,7 @@ const SFX={
   swing:v=>hiss({dur:0.15,vol:0.4*v,f0:2600,f1:450,q:1.3}),
   arrow:v=>{hiss({dur:0.06,vol:0.25*v,filter:'highpass',f0:3000});tone({type:'triangle',f0:1500,f1:850,dur:0.09,vol:0.08*v});},
   orb:v=>{tone({type:'sine',f0:300,f1:950,dur:0.2,vol:0.16*v});tone({type:'triangle',f0:600,f1:1400,dur:0.15,vol:0.06*v,delay:0.03});},
+  bolt:v=>{tone({type:'sawtooth',f0:520,f1:180,dur:0.12,vol:0.05*v,filter:'lowpass',ff:1400});hiss({dur:0.06,vol:0.1*v,filter:'bandpass',f0:900});},
   dagger:v=>{hiss({dur:0.045,vol:0.24*v,filter:'highpass',f0:4200});tone({type:'square',f0:1900,f1:1200,dur:0.045,vol:0.03*v,filter:'lowpass',ff:3000});},
   hit:v=>{tone({type:'square',f0:210+Math.random()*90,f1:105,dur:0.07,vol:0.12*v,filter:'lowpass',ff:1800});hiss({dur:0.05,vol:0.12*v,f0:1800,q:0.8});},
   crit:v=>{tone({type:'square',f0:900,f1:430,dur:0.1,vol:0.1*v,filter:'lowpass',ff:3000});hiss({dur:0.08,vol:0.2*v,filter:'highpass',f0:2500});},
@@ -56,8 +57,11 @@ const SFX={
   ui:v=>tone({type:'triangle',f0:880,f1:660,dur:0.06,vol:0.08*v}),
   boom:v=>{hiss({dur:0.3,vol:0.3*v,filter:'lowpass',f0:1300,f1:150});tone({type:'sine',f0:125,f1:48,dur:0.26,vol:0.2*v});},
   pick:v=>arp([0,5,9],659,0.05,{type:'triangle',dur:0.15,vol:0.1*v}),
+  heavy:v=>{tone({type:'sine',f0:150,f1:45,dur:0.16,vol:0.32*v});hiss({dur:0.09,vol:0.26*v,filter:'lowpass',f0:2200,f1:300});tone({type:'square',f0:330,f1:110,dur:0.06,vol:0.06*v,filter:'lowpass',ff:1200});},
+  bones:v=>{for(let i=0;i<3;i++)tone({type:'square',f0:900+i*260,f1:500,dur:0.04,vol:0.05*v,delay:i*0.045,filter:'bandpass',ff:1800,q:3});},
+  slam:v=>{tone({type:'sine',f0:80,f1:30,dur:0.45,vol:0.4*v});hiss({dur:0.35,vol:0.3*v,filter:'lowpass',f0:900,f1:120});},
 };
-const SFX_GAP={hit:0.035,pew:0.07,swing:0.03,arrow:0.03,dagger:0.035,orb:0.04,kill:0.04,bossShot:0.08,crit:0.05,boom:0.05,hurt:0.08,door:0.1,open:0.1};
+const SFX_GAP={hit:0.035,pew:0.07,swing:0.03,arrow:0.03,dagger:0.035,bolt:0.04,orb:0.04,kill:0.04,bossShot:0.08,crit:0.05,boom:0.05,hurt:0.08,door:0.1,open:0.1,heavy:0.06,bones:0.08,slam:0.15};
 function sfx(name,v){if(v===undefined)v=1;if(!AU.ctx||AU.ctx.state!=='running'||v<=0.01||!SFX[name])return;const now=AU.ctx.currentTime,gap=SFX_GAP[name]||0.02;if(AU.last[name]&&now-AU.last[name]<gap)return;AU.last[name]=now;try{SFX[name](v);}catch(e){}}
 function audFor(h){
   if(!h)return 0;let any=false;for(const x of G.heroes)if(x.human&&x.local){any=true;break;}

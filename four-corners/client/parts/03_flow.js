@@ -11,6 +11,7 @@ function startLocal(mode,humans){
 }
 function beginGame(roster){
   G.heroes=roster.map((o,i)=>makeHero(i,o));
+  if(!(G.net&&!G.net.host))G.floors=[3,5,7].includes(+SET.floors)?+SET.floors:5;
   Object.assign(G,{floor:0,prevWooden:-1,bracket:null,duel:null,draft:null,pact:null,outro:null,screen:'game'});
   nextFloor();
 }
@@ -18,7 +19,7 @@ function nextFloor(){buildFloor((R()*1e9)|0,G.floor+1);}
 function buildFloor(seed,floor){
   G.floor=floor;G.seed=seed;
   const L=genQuadrant(seed,floor);G.layout=L;fillGrid(L);
-  Object.assign(G,{enemies:[],projs:[],pickups:[],chests:[],runes:[],texts:[],nums:[],swings:[],booms:[],keyFx:[],banner:null,QS:[],duel:null,outro:null,paused:false,hitStop:0});G.fx.length=0;
+  Object.assign(G,{minions:[],enemies:[],projs:[],pickups:[],chests:[],runes:[],texts:[],nums:[],swings:[],booms:[],keyFx:[],banner:null,QS:[],duel:null,outro:null,paused:false,hitStop:0});G.fx.length=0;
   for(const h of G.heroes){
     const k=h.q,qs=instQuadrant(L,k);G.QS[k]=qs;
     const [sx,sy]=rotPt(L.spawn.x,L.spawn.y,k);
@@ -70,7 +71,7 @@ function showMenu(){
   const modes=[['2p','2 players + 2 bots',TOUCH?'Split screen, needs a keyboard':'Split screen on one keyboard'],['1p','1 player + 3 bots','You against three bots'],['online','Play online',online?'Host or join friends with a room code':(roomTried?'Open this page on claude.ai, signed in, to play online':'Checking for online play…')],['watch','Watch 4 bots','Spectate a full run']];
   openOv(`<div class="card">
     <h1>Four Corners</h1>
-    <p class="sub">Four heroes start in the corners of the dungeon. Rooms lock until you clear them, the boss gate needs two keys, and the order you kill your boss in decides your medal and your draft pick. After floor ${G.floors} the standings become a bracket: Gold fights Wooden, Silver fights Bronze, and the winners meet in the final.</p>
+    <p class="sub">Four heroes start in the corners of the dungeon. Rooms lock until you clear them, the boss gate needs two keys, and the order you kill your boss in decides your medal and your draft pick. After the last floor the standings become a bracket: Gold fights Wooden, Silver fights Bronze, and the winners meet in the final.</p>
     <div class="modes">${modes.map(m=>`<button class="mode${m[0]===menuMode?' on':''}" data-m="${m[0]}"${m[0]==='online'&&!online?' disabled style="opacity:.5;cursor:not-allowed"':''}><b>${m[1]}</b><span>${m[2]}</span></button>`).join('')}</div>
     <div class="cols">
       <div class="box"><h3>Controls</h3><ul>
@@ -78,7 +79,7 @@ function showMenu(){
         <li><b style="color:${HERO_COLORS[0]}">Player 1</b>: ${SET.p1Scheme==='mouse'?`<kbd>${kl('p1','fwd')}</kbd><kbd>${kl('p1','left')}</kbd><kbd>${kl('p1','back')}</kbd><kbd>${kl('p1','right')}</kbd> move, mouse to aim (click the game to lock it), left click or <kbd>${kl('p1','atk')}</kbd> attack, right click or <kbd>${kl('p1','dash')}</kbd> dash`:`<kbd>${kl('p1','fwd')}</kbd><kbd>${kl('p1','back')}</kbd> move, <kbd>${kl('p1','left')}</kbd><kbd>${kl('p1','right')}</kbd> turn, <kbd>${kl('p1','sl')}</kbd><kbd>${kl('p1','sr')}</kbd> strafe, <kbd>${kl('p1','atk')}</kbd> attack, <kbd>${kl('p1','dash')}</kbd> dash`}</li>
         <li><b style="color:${HERO_COLORS[1]}">Player 2</b>: <kbd>${kl('p2','fwd')}</kbd><kbd>${kl('p2','back')}</kbd> move, <kbd>${kl('p2','left')}</kbd><kbd>${kl('p2','right')}</kbd> turn, <kbd>${kl('p2','sl')}</kbd><kbd>${kl('p2','sr')}</kbd> strafe, <kbd>${kl('p2','atk')}</kbd> attack, <kbd>${kl('p2','dash')}</kbd> dash</li>
         <li>Solo or online, Player 2's keys work for you too. Gamepads: sticks move and turn, X attacks, A dashes</li>
-        <li>Attacks go where you face, with a little aim assist</li>
+        <li>Shots go exactly where you aim. Monsters only take damage once you're inside their room</li>
         <li><kbd>Esc</kbd> pauses. Hold <kbd>Tab</kbd> to fast-forward while only bots play. Keys, mouse and sound are in Settings</li></ul></div>
       <div class="box"><h3>Rules</h3><ul>
         <li>Rooms with monsters lock behind you until they're cleared</li>
@@ -87,11 +88,14 @@ function showMenu(){
         <li>Wooden is offered a <b style="color:#ff8a93">Blood Pact</b> and gets a <b style="color:#e056fd">skeleton key</b> next floor. Each costs 1 Debt: −20% max HP in duels</li>
         <li>Two Golds in a row put a bounty on you</li></ul></div>
     </div>
+    <div class="row"><b style="margin-right:4px">Game length</b><div class="seg" id="len">${[3,5,7].map(n=>`<button class="btn${+SET.floors===n?' go':''}" data-n="${n}">${n} floors</button>`).join('')}</div><span class="hint" style="margin:0">${({3:'about 8 minutes',5:'about 13 minutes',7:'about 20 minutes'})[SET.floors]||''}</span></div>
     <div class="row"><button class="btn go" id="start">Continue</button><button class="btn" id="settings">Settings</button><span class="hint" style="margin:0">or press Enter</span></div>
   </div>`,k=>{if(isConfirm(k))menuGo();else if(/^Digit[1-4]$/.test(k)){const m=['2p','1p','online','watch'][+k.slice(5)-1];if(m!=='online'||online){menuMode=m;showMenu();}}});
   ov.querySelectorAll('.mode').forEach(b=>b.onclick=()=>{if(b.disabled)return;menuMode=b.dataset.m;showMenu();});
   bind('#start',menuGo);bind('#settings',()=>showSettings(showMenu));
+  bindLen();
 }
+function bindLen(){ov.querySelectorAll('#len [data-n]').forEach(b=>b.onclick=()=>{SET.floors=+b.dataset.n;saveSettings();showMenu();});}
 function menuGo(){if(menuMode==='watch')startLocal('watch',[]);else if(menuMode==='online'){if(roomApi)showOnline();}else showClassSelect(menuMode);}
 function classCards(sel,cursor,p2){
   return `<div class="classes">${CLASS_KEYS.map((c,i)=>{const C=CLASSES[c],b=C.base;return `<button class="cls${sel===c?' on':''}${p2?' p2':''}" data-c="${c}" style="${cursor===i&&sel!==c?'box-shadow:0 0 0 2px '+(p2?'#f72585':'#e9edf4'):''}">
@@ -107,7 +111,7 @@ function showClassSelect(mode){
       <div class="row" style="margin-top:12px"><button class="btn" id="back">Back</button></div></div>`,k=>{
         if(k==='Escape'){showMenu();return;}
         for(const p of players){const L=p==='p1'?'KeyA':'ArrowLeft',Rt=p==='p1'?'KeyD':'ArrowRight',C=p==='p1'?['Space']:['Enter','NumpadEnter'];
-          if(k===L){st[p].i=(st[p].i+3)%4;st[p].c=null;render();}else if(k===Rt){st[p].i=(st[p].i+1)%4;st[p].c=null;render();}else if(C.includes(k)){st[p].c=CLASS_KEYS[st[p].i];check();}}
+          if(k===L){st[p].i=(st[p].i+CLASS_KEYS.length-1)%CLASS_KEYS.length;st[p].c=null;render();}else if(k===Rt){st[p].i=(st[p].i+1)%CLASS_KEYS.length;st[p].c=null;render();}else if(C.includes(k)){st[p].c=CLASS_KEYS[st[p].i];check();}}
       });
     ov.querySelectorAll('[data-p]').forEach(row=>row.querySelectorAll('.cls').forEach(b=>b.onclick=()=>{const p=row.dataset.p;st[p].c=b.dataset.c;st[p].i=CLASS_KEYS.indexOf(b.dataset.c);check();}));
     bind('#back',showMenu);
@@ -120,14 +124,14 @@ function showResults(order){
   const w=order[order.length-1],notes=[`<b>${esc(w.name)}</b> finished Wooden: a Blood Pact is on offer after the draft${G.floor<G.floors?', plus a skeleton key on the next floor':''}.`];
   for(const h of G.heroes)if(h.bounty>0&&h.place===0)notes.push(`<b>${esc(h.name)}</b> has won Gold ${h.streak} floors running and now carries a bounty.`);
   const go=()=>startDraft(order);
-  openOv(`<div class="card"><h2>${esc(FLOORS[clamp(G.floor-1,0,2)].name)}: results</h2>
+  openOv(`<div class="card"><h2>${esc(FL().name)}: results</h2>
     <p class="sub">${esc(order[0].name)} slew the boss first. The draft follows medal order.</p>
     <table class="tbl"><thead><tr><th>Medal</th><th>Hero</th><th>Class</th><th>Boss down at</th><th>Points</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="note">${notes.join('<br>')}</div>${goBtn('Go to the draft')}</div>`,k=>{if(isConfirm(k)&&amHost())go();});
   bind('#go',go);autoAdvance(3,go);
 }
 function startDraft(order){
-  const w=[[0.62,0.33,0.05],[0.3,0.55,0.15],[0.12,0.53,0.35]][Math.min(2,G.floor-1)];
+  const w=[[0.62,0.33,0.05],[0.4,0.5,0.1],[0.28,0.55,0.17],[0.2,0.56,0.24]][Math.min(3,G.floor-1)];
   const pool=[];for(let g=0;pool.length<5&&g<300;g++){const a=rollItem(w,null,0);if(!pool.includes(a))pool.push(a);}
   G.draft={order,seq:[0,1,2,3,0],pool,taken:new Array(pool.length).fill(null),turn:0,sel:0,botT:1};
   G.phase='draft';renderDraft();
@@ -221,7 +225,8 @@ function startBracket(){
   G.bracket={seeds:s,idx:0,matches:[{a:s[0],b:s[3],label:'Semifinal 1',winner:null,loser:null},{a:s[1],b:s[2],label:'Semifinal 2',winner:null,loser:null},{a:null,b:null,label:'Final',winner:null,loser:null}]};
   G.phase='bracket';showBracket();
 }
-function duelHp(h){return Math.round(h.stats.maxHp*2.5*Math.max(0.4,1-0.2*h.debt));}
+/* duel HP grows with game length, because every floor adds drafted damage */
+function duelHp(h){return Math.round(h.stats.maxHp*2.5*(1+0.3*Math.max(0,(G.floors||3)-1))*Math.max(0.4,1-0.2*h.debt));}
 function showBracket(){
   const B=G.bracket,next=B.matches[Math.min(B.idx,2)];
   const seedRows=B.seeds.map((h,i)=>`<tr><td>#${i+1}</td><td>${dotName(h)}${tags(h)}</td><td>${CLASSES[h.cls].name}</td><td>${h.points}</td><td>${h.places.map(p=>MEDALS[p].n[0]).join(' ')}</td><td>${duelHp(h)}</td><td>${h.artifacts.length}</td></tr>`).join('');
@@ -303,3 +308,5 @@ function showChampion(){
   const again=()=>{if(G.net)netStart(true);else startLocal(G.mode,G.heroes.filter(h=>h.human).map(h=>({ctrl:h.ctrl,cls:h.cls})));};
   bind('#again',again);bind('#menu',showMenu);
 }
+/* test hook for balance scripts: lets a headless check set up duels with chosen classes and items */
+window.FCT={makeHero,giveArtifact,rollItem,startDuel,ITEMS,CLASS_ITEMS,CURSED,CLASSES};

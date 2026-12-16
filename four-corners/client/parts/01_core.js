@@ -1,6 +1,5 @@
 const gl=document.getElementById('gl'),hud=document.getElementById('hud'),hctx=hud.getContext('2d'),ov=document.getElementById('ov');
 const T=18,CELL=9,Q=27,N=54,W=N*T,STEP=1/60,KEYS_NEEDED=2;
-if(typeof THREE==='undefined'){ov.innerHTML='<div class="card"><h2>The 3D engine didn’t load</h2><p class="sub">This game needs three.js from cdnjs.cloudflare.com. Check your connection and reload the page.</p></div>';return;}
 
 /* ---------- utils ---------- */
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
@@ -17,17 +16,21 @@ const HERO_COLORS=['#4cc9f0','#f72585','#f8961e','#80ed99'];
 const MEDALS=[{n:'Gold',c:'#ffd166',pts:3},{n:'Silver',c:'#cfd8e3',pts:2},{n:'Bronze',c:'#d08c4f',pts:1},{n:'Wooden',c:'#a47148',pts:0}];
 const RARITY=[{n:'Common',c:'#aab4c3'},{n:'Rare',c:'#4ea8ff'},{n:'Legendary',c:'#ffb703'},{n:'Cursed',c:'#ff5a67'}];
 const CLASSES={
-  knight:{name:'Knight',col:'#cfd8e3',atk:'melee',dash:'charge',blurb:'Sword and shield. Tough and brutal up close. Dash is a shield charge that hits whatever it touches.',
-    base:{maxHp:125,dmg:24,fireRate:1.8,range:40,projSpeed:0,speed:97,dashCd:1.5,armor:0.05,arc:2.1}},
-  ranger:{name:'Ranger',col:'#90be6d',atk:'arrow',dash:'roll',blurb:'Bow. Long reach and fast arrows. Dash is a quick roll.',
-    base:{maxHp:110,dmg:15,fireRate:2.5,range:230,projSpeed:440,speed:104,dashCd:1.3,pierce:1}},
+  knight:{name:'Knight',col:'#cfd8e3',atk:'melee',dash:'charge',blurb:'Sword and shield. Tough, brutal up close and extra hard on bosses. Dash is a shield charge that hits whatever it touches.',
+    base:{maxHp:120,dmg:24,fireRate:1.8,range:40,projSpeed:0,speed:100,dashCd:1.5,armor:0.05,arc:2.1,bossDmg:0.2}},
+  ranger:{name:'Ranger',col:'#90be6d',atk:'arrow',dash:'roll',blurb:'Bow. Long reach and fast arrows that pierce two foes. Dash is a quick roll.',
+    base:{maxHp:110,dmg:13.5,fireRate:2.5,range:230,projSpeed:440,speed:104,dashCd:1.3,pierce:2}},
   mage:{name:'Mage',col:'#b388ff',atk:'orb',dash:'blink',blurb:'Staff. Slow orbs that burst and hurt everything nearby. Dash is a short blink.',
-    base:{maxHp:108,dmg:20,fireRate:1.6,range:200,projSpeed:300,speed:99,dashCd:1.7,aoe:38}},
+    base:{maxHp:108,dmg:23,fireRate:1.7,range:200,projSpeed:330,speed:99,dashCd:1.7,aoe:34}},
   rogue:{name:'Rogue',col:'#ffd166',atk:'dagger',dash:'shadow',blurb:'Throwing knives. Fans of blades and big crits. Dash hides you in shadow.',
-    base:{maxHp:95,dmg:5.5,fireRate:2.6,range:140,projSpeed:350,speed:110,dashCd:1.45,multishot:3,crit:0.15}},
+    base:{maxHp:105,dmg:6.5,fireRate:2.6,range:140,projSpeed:350,speed:110,dashCd:1.45,multishot:3,crit:0.15}},
+  monk:{name:'Monk',col:'#f4a261',atk:'melee',dash:'charge',blurb:'Bare fists. Very fast punch combos; every third hit is a heavy blow. Dash is a flying kick.',
+    base:{maxHp:110,dmg:11,fireRate:3.4,range:34,projSpeed:0,speed:108,dashCd:1.1,armor:0.08,arc:1.5,combo:3,chargeMult:1.4}},
+  necro:{name:'Necromancer',col:'#7bd389',atk:'bolt',dash:'blink',blurb:'Bone bolts. Kills raise skeletons that fight for you, and every hit drains a little life.',
+    base:{maxHp:115,dmg:15,fireRate:2.3,range:210,projSpeed:380,speed:100,dashCd:1.6,lifesteal:0.08,pierce:1,summon:2,minionDmg:6}},
 };
-const CLASS_KEYS=['knight','ranger','mage','rogue'];
-const TYPES=['melee','arrow','orb','dagger'];
+const CLASS_KEYS=['knight','ranger','mage','rogue','monk','necro'];
+const TYPES=['melee','arrow','orb','dagger','bolt'];
 const PERSONAS={
   sprinter:{label:'Sprinter',extra:0,pact:0.45,rune:0.8,dodge:0.55,pref:['boots','hourglass','cloak','storm','feather','skeleton']},
   looter:{label:'Looter',extra:2,pact:0.75,rune:0.45,dodge:0.45,pref:['hydra','split','vamp','giant','iron']},
@@ -37,7 +40,12 @@ const FLOORS=[
   {name:'The Mossy Cells',boss:'Gorbo, the Crowned Glutton',bossCol:'#c9184a',bg:0x0a0e16,slab:['#2e3547','#323a4e','#384157'],grout:'#1c2130',wall:'#646e88',torch:'#ffb347',deco:'moss',carpet:'#6b1d2a',trim:'#c9a227'},
   {name:'The Sunken Halls',boss:'Queen Mirelle of the Mire',bossCol:'#2a9d8f',bg:0x06120f,slab:['#263833','#2a3d38','#30463f'],grout:'#15201d',wall:'#557a70',torch:'#7dffc0',deco:'puddle',carpet:'#1d4f5a',trim:'#9ad1c0'},
   {name:'The Ember Vault',boss:'Vaxx, the Last King',bossCol:'#9d4edd',bg:0x150808,slab:['#3b2b29','#40302c','#473430'],grout:'#1f1514',wall:'#86655a',torch:'#ff7b39',deco:'ember',carpet:'#4a1d6b',trim:'#ff9e5e'},
+  {name:'The Bone Choir',boss:'Sister Hollow, the Bone Archer',bossCol:'#e9c46a',bg:0x0d0b10,slab:['#38343f','#3d3945','#433e4c'],grout:'#1d1a22',wall:'#8a8296',torch:'#e0d4ff',deco:'moss',carpet:'#3d2b56',trim:'#e9c46a'},
+  {name:'The Frozen Crypt',boss:'Ser Aldric the Hollow',bossCol:'#8ecae6',bg:0x070d16,slab:['#2c3a4a','#304051','#36475a'],grout:'#172029',wall:'#7d93ab',torch:'#9be7ff',deco:'puddle',carpet:'#1f3b5c',trim:'#cfe8ff'},
+  {name:'The Ashen Library',boss:'Archivist Ozren',bossCol:'#f77f00',bg:0x120c06,slab:['#3d3124','#433528','#4a3b2c'],grout:'#201910',wall:'#9a7f5f',torch:'#ffb347',deco:'ember',carpet:'#5c2a12',trim:'#f4d35e'},
+  {name:'The Throne Below',boss:'The Corner King',bossCol:'#ffd166',bg:0x0b0710,slab:['#33283f','#382c45','#3e314c'],grout:'#1a1320',wall:'#7e6a96',torch:'#ff5d8f',deco:'ember',carpet:'#6b1d2a',trim:'#ffd166'},
 ];
+const FL=()=>FLOORS[clamp(G.floor-1,0,FLOORS.length-1)];
 const def=(rows,cls)=>rows.map(([id,ab,name,rarity,desc,apply])=>({id,ab,name,rarity,desc,apply,cls:cls||null}));
 const ITEMS=def([
   ['boots','SB','Swift Boots',0,'+15% move speed',s=>{s.speed*=1.15;}],
@@ -93,6 +101,22 @@ const CLASS_ITEMS=[
     ['archhat','AH','Archmage Hat',2,'+2 orbs per cast',s=>{s.multishot+=2;}],
   ],'mage'),
   ...def([
+    ['ironfist','IF','Iron Knuckles',1,'+30% damage',s=>{s.dmg*=1.3;}],
+    ['flurry','FL','Flurry Wraps',1,'+25% attack speed',s=>{s.fireRate*=1.25;}],
+    ['stillmind','SM2','Still Mind',1,'Take 15% less damage, +25 max HP',s=>{s.armor=Math.min(0.6,s.armor+0.15);s.maxHp+=25;}],
+    ['cranekick','CK','Crane Kick',1,'Flying kick hits 2.5× harder and goes 30% farther',s=>{s.chargeMult*=2.5;s.dashDist*=1.3;}],
+    ['palm','PS','Palm Strike',1,'Every second hit is heavy, not every third',s=>{s.combo=2;}],
+    ['dragon','DF','Dragon Fist',2,'+40% reach, punches hit in a wider arc, +20% damage',s=>{s.range*=1.4;s.arc*=1.4;s.dmg*=1.2;}],
+  ],'monk'),
+  ...def([
+    ['gravedust','GD','Grave Dust',1,'+30% damage',s=>{s.dmg*=1.3;}],
+    ['legion','LG','Legion Bell',1,'+2 skeletons at once',s=>{s.summon+=2;}],
+    ['marrow','MW','Marrow Feast',1,'Skeletons hit 70% harder and last longer',s=>{s.minionDmg*=1.7;s.minionLife*=1.4;}],
+    ['soulsiphon','SS','Soul Siphon',1,'Drain 3× more life from every hit',s=>{s.lifesteal*=3;}],
+    ['bonestorm','BS','Bone Storm',1,'+30% attack speed',s=>{s.fireRate*=1.3;}],
+    ['lich','LC','Lich Crown',2,'+2 bolts per cast, and bolts pass through +1 target',s=>{s.multishot+=2;s.pierce+=1;}],
+  ],'necro'),
+  ...def([
     ['poison','PB','Poisoned Blades',1,'+35% damage',s=>{s.dmg*=1.35;}],
     ['assassin','AM',"Assassin's Mark",1,'+20% crit chance, and crits deal 3×',s=>{s.crit+=0.2;s.critMult=Math.max(s.critMult,3);}],
     ['shadowstep','SH','Shadow Step',1,'Dash recharges 40% faster',s=>{s.dashCd*=0.6;}],
@@ -114,7 +138,7 @@ const ETYPES={
   boss:{r:15,hp:300,speed:30,cdmg:16,col:'#ff4d6d'},
 };
 const DIRS8=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
-function baseStats(cls){return Object.assign({maxHp:100,dmg:10,fireRate:2,range:150,projSpeed:300,speed:100,dashCd:1.5,multishot:1,pierce:0,lifesteal:0,regen:0,crit:0,critMult:2,armor:0,phoenix:0,aoe:0,arc:2,thorns:0,clearHeal:0,lowHpDmg:0,bossDmg:0,dashDist:1,echo:0,killHeal:0,startKey:0,chargeMult:1,shadowMult:1,shadowHeal:0},CLASSES[cls].base);}
+function baseStats(cls){return Object.assign({maxHp:100,dmg:10,fireRate:2,range:150,projSpeed:300,speed:100,dashCd:1.5,multishot:1,pierce:0,lifesteal:0,regen:0,crit:0,critMult:2,armor:0,phoenix:0,aoe:0,arc:2,thorns:0,clearHeal:0,lowHpDmg:0,bossDmg:0,dashDist:1,echo:0,killHeal:0,startKey:0,chargeMult:1,shadowMult:1,shadowHeal:0,combo:0,summon:0,minionDmg:0,minionLife:9},CLASSES[cls].base);}
 function rollItem(w,cls,classShare){
   const r=R(),rar=r<w[0]?0:(r<w[0]+w[1]?1:2);
   let pool;
@@ -202,10 +226,11 @@ function genQuadrant(seed,f){
   const chestRooms=new Set(shuffle(rooms.filter(rm=>rm.kind==='treasure'),r).sort((a,b)=>b.depth-a.depth).slice(0,2).map(rm=>rm.c));
   for(const rm of rooms){
     if(rm.kind==='combat'){
-      const ng=1+f,ns=f>=2?2:1;
+      /* room size grows until floor 3; after that rooms get nastier (more shooters, extra elites) rather than more crowded */
+      const ng=1+Math.min(f,3)+(f>=6&&rm.c===main[2]?1:0),ns=(f>=2?2:1)+(f>=5&&rm.c===main[2]?1:0);
       for(let i=0;i<ng;i++)enemies.push({type:'grunt',...randIn(rm.c)});
       for(let i=0;i<ns;i++)enemies.push({type:'shooter',...randIn(rm.c)});
-      if(f>=3&&rm.c===main[3])enemies.push({type:'elite',...randIn(rm.c)});
+      if((f>=3&&rm.c===main[3])||(f>=5&&rm.c===main[1]))enemies.push({type:'elite',...randIn(rm.c)});
     } else if(rm.kind==='treasure'){
       if(rm.depth===1){const ng=f===1?1:2;for(let i=0;i<ng;i++)enemies.push({type:'grunt',...randIn(rm.c)});enemies.push({type:'shooter',...randIn(rm.c)});}
       else{enemies.push({type:'elite',...randIn(rm.c)});enemies.push({type:'shooter',...randIn(rm.c)});}
@@ -241,7 +266,7 @@ function applyDoorState(k){
 }
 
 /* ---------- state ---------- */
-const G={fx:[],nums:[],hitStop:0,paused:false,phase:'menu',mode:'2p',heroes:[],floor:0,floors:3,seed:0,layout:null,QS:[],enemies:[],projs:[],pickups:[],chests:[],runes:[],texts:[],swings:[],booms:[],keyFx:[],
+const G={minions:[],minionSeq:0,fx:[],nums:[],hitStop:0,paused:false,phase:'menu',mode:'2p',heroes:[],floor:0,floors:3,seed:0,layout:null,QS:[],enemies:[],projs:[],pickups:[],chests:[],runes:[],texts:[],swings:[],booms:[],keyFx:[],
   raceTime:0,finished:0,endT:-1,prevWooden:-1,duel:null,bracket:null,draft:null,pact:null,countdown:0,goT:0,intro:null,outro:null,banner:null,autoT:0,autoFn:null,mapKind:'race',net:null,doorTiles:[]};
 const NOIN={mx:0,my:0,dash:false,atk:false};
 
