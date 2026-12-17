@@ -27,7 +27,7 @@ function showSettings(back){
       <div class="box"><h3>Sound</h3>${range('vol','Master',0,1,0.05,SET.vol,pct)}${range('music','Music',0,1,0.05,SET.music,pct)}${range('sfx','Effects',0,1,0.05,SET.sfx,pct)}</div>
       <div class="box"><h3>Display</h3>
         <div class="setrow"><span>Render quality</span><div class="seg">${[[2,'High'],[3,'Balanced'],[4,'Fast']].map(([v,l])=>`<button class="btn${SET.pixel===v?' on':''}" data-px="${v}">${l}</button>`).join('')}</div><span></span></div>
-        ${range('cam','Camera distance',0.8,1.5,0.05,SET.camDist,pct)}${tog('skipCine','Skip cutscenes')}${tog('dmgNums','Damage numbers')}${tog('shake','Screen shake')}${tog('fx','Glow and color effects')}</div>
+        ${range('cam','Camera distance',0.8,1.5,0.05,SET.camDist,pct)}${tog('skipCine','Skip cutscenes')}${tog('dmgNums','Damage numbers')}${tog('shake','Screen shake')}${MOBILE?'':tog('shadows','Real-time shadows (slower)')}${tog('fx','Glow and color effects')}</div>
     </div>
     <div class="box"><h3>Controls</h3>
       <div class="setrow"><span>Player 1 style</span><div class="seg"><button class="btn${mouse?' on':''}" data-sch="mouse">Mouse and keyboard</button><button class="btn${!mouse?' on':''}" data-sch="keys">Keyboard only</button></div><span></span></div>

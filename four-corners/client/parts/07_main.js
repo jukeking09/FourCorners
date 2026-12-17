@@ -1,7 +1,8 @@
 /* ---------- loop ---------- */
 let lowW=1,lowH=1,hdpr=1;
 /* full device resolution, capped (2x desktop, 1.5x phones); the old "pixel size" setting now only lowers resolution on its chunkiest step, for slow devices */
-function renderScale(){let pr=Math.min(MOBILE?1.5:2,window.devicePixelRatio||1);pr*=SET.pixel===4?0.65:SET.pixel===3?0.85:1;return Math.max(0.5,pr);}
+const DYN={scale:1,acc:0,n:0,t:0,low:false};
+function renderScale(){let pr=Math.min(MOBILE?1.5:2,window.devicePixelRatio||1)*DYN.scale;pr*=SET.pixel===4?0.65:SET.pixel===3?0.85:1;return Math.max(0.5,pr);}
 function resize(){const iw=innerWidth,ih=innerHeight,pr=renderScale();lowW=Math.max(1,Math.round(iw*pr));lowH=Math.max(1,Math.round(ih*pr));if(renderer){renderer.setSize(lowW,lowH,false);if(composer)composer.setSize(lowW,lowH,false);}hdpr=window.devicePixelRatio||1;hud.width=Math.floor(iw*hdpr);hud.height=Math.floor(ih*hdpr);}
 function canFF(){
   if(G.net)return false;
@@ -26,6 +27,10 @@ function update(dt){
 let last=performance.now(),acc=0,errShown=false;
 function frame(now){
   const dt=Math.min(0.1,(now-last)/1000);last=now;
+  if(gameActive()&&!G.paused&&document.visibilityState==='visible'){DYN.acc+=dt;DYN.n++;DYN.t+=dt;
+    if(DYN.t>1.5){const ms=DYN.acc/DYN.n*1000;DYN.acc=DYN.n=DYN.t=0;const old=DYN.scale;
+      if(ms>21&&DYN.scale>0.5)DYN.scale=Math.max(0.5,DYN.scale-0.1);else if(ms<14&&DYN.scale<1)DYN.scale=Math.min(1,DYN.scale+0.05);
+      DYN.low=DYN.scale<0.75;if(DYN.scale!==old)resize();}}
   pollPads();
   if(G.paused){acc=0;if(G.net)netTick(dt);}
   else if(G.hitStop>0){G.hitStop-=dt;acc=0;}
@@ -51,7 +56,7 @@ async function boot(){
 boot();
 
 /* test hook: lets a headless check drive the game without waiting */
-window.FC={G,startLocal,showMenu,simulate(sec){const n=Math.round(sec/STEP);G.hitStop=0;for(let i=0;i<n;i++){update(STEP);pressed.clear();}},draw(){drawHUD(render3D(1/60));},set auto(v){autopilot=!!v;},get auto(){return autopilot;},
+window.FC={breakdown(){const r={};scene.traverseVisible(o=>{if(!(o.isMesh||o.isPoints||o.isLine))return;const k=(o.isSkinnedMesh?'skinned':o.isInstancedMesh?'instanced':'mesh')+':'+(o.parent&&o.parent.name||o.name||'').slice(0,18);const g=o.geometry,t=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);r[k]=r[k]||[0,0];r[k][0]++;r[k][1]+=Math.round(t);});const tot={};for(const [k,v] of Object.entries(r)){const c=k.split(':')[0];tot[c]=tot[c]||[0,0];tot[c][0]+=v[0];tot[c][1]+=v[1];}return {tot,top:Object.entries(r).sort((a,b)=>b[1][1]-a[1][1]).slice(0,12)};},perf(){renderer.info.autoReset=false;renderer.info.reset();const t=performance.now();drawHUD(render3D(1/60));const r={ms:Math.round(performance.now()-t),calls:renderer.info.render.calls,tris:renderer.info.render.triangles,geos:renderer.info.memory.geometries,progs:renderer.info.programs.length};renderer.info.autoReset=true;return r;},G,startLocal,showMenu,simulate(sec){const n=Math.round(sec/STEP);G.hitStop=0;for(let i=0;i<n;i++){update(STEP);pressed.clear();}},draw(){drawHUD(render3D(1/60));},set auto(v){autopilot=!!v;},get auto(){return autopilot;},
   online:{host(name,cls){return new Promise(res=>{const check=()=>{if(roomApi){showOnline();ov.querySelector('#nm').value=name;ov.querySelector(`.cls[data-c="${cls}"]`).click();ov.querySelector('#nm').value=name;ov.querySelector('#host').click();res(true);}else setTimeout(check,200);};check();});},
     code(){return G.net&&G.net.code;},start(){netStart(false);},
     join(name,cls,code){return new Promise(res=>{const check=()=>{if(roomApi){showOnline();ov.querySelector(`.cls[data-c="${cls}"]`).click();ov.querySelector('#nm').value=name;ov.querySelector('#code').value=code;ov.querySelector('#join').click();res(true);}else setTimeout(check,200);};check();});}}};

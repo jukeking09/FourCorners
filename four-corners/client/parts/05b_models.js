@@ -41,6 +41,7 @@ async function loadAssets(onProgress){
   for(const c of ASSET.anim_hero.animations)ASSET.clips.hero[c.name]=c;
   for(const c of ASSET.anim_skel.animations)ASSET.clips.skel[c.name]=c;
   for(const n of ASSET.props.scene.children)ASSET.prop[n.name]=n;
+  for(const f of MODEL_FILES.slice(0,9))mergeSkinned(ASSET[f].scene);
   for(const f of MODEL_FILES.slice(0,9)){let mat=null;ASSET[f].scene.traverse(o=>{if(o.isMesh){mat=mat||charMat(o.material);o.material=mat;}});}
   assetsReady=true;
 }
@@ -68,12 +69,30 @@ function enemyDef(e,fl){
 }
 const ATTACK_CLIP={knight:'1H_Melee_Attack_Slice_Diagonal',ranger:'2H_Ranged_Shoot',mage:'Spellcast_Shoot',rogue:'Throw',monk:'Unarmed_Melee_Attack_Punch_A',necro:'Spellcast_Shoot'};
 const _bb=new THREE.Box3();
+function floatAttr(a,T){const n=a.count,s=a.itemSize,o=new T(n*s);for(let i=0;i<n;i++)for(let c=0;c<s;c++)o[i*s+c]=a.getComponent(i,c);return new THREE.BufferAttribute(o,s);}
+function mergeSkinned(root){
+  const parts=[];root.traverse(o=>{if(o.isSkinnedMesh)parts.push(o);});
+  if(parts.length<2)return;
+  const r=parts[0],rb=r.skeleton.bones;
+  const ok=parts.every(p=>p.parent===r.parent&&p.matrix.equals(r.matrix)&&p.bindMatrix.equals(r.bindMatrix)&&p.skeleton.bones.length===rb.length&&p.skeleton.bones.every((b,i)=>b===rb[i]&&p.skeleton.boneInverses[i].equals(r.skeleton.boneInverses[i])));
+  if(!ok){console.warn('Could not merge character parts');return;}
+  const geos=parts.map(p=>{const s=p.geometry,g=new THREE.BufferGeometry();
+    g.setAttribute('position',floatAttr(s.attributes.position,Float32Array));
+    if(s.attributes.normal)g.setAttribute('normal',floatAttr(s.attributes.normal,Float32Array));
+    g.setAttribute('uv',s.attributes.uv?floatAttr(s.attributes.uv,Float32Array):new THREE.BufferAttribute(new Float32Array(s.attributes.position.count*2),2));
+    g.setAttribute('skinIndex',floatAttr(s.attributes.skinIndex,Uint16Array));g.setAttribute('skinWeight',floatAttr(s.attributes.skinWeight,Float32Array));
+    g.setIndex(s.index?Array.from(s.index.array):null);return g;});
+  const g=mergeGeometries(geos,false);if(!g){console.warn('Could not merge character parts');return;}
+  if(!g.attributes.normal)g.computeVertexNormals();
+  const m=new THREE.SkinnedMesh(g,r.material);m.name='Body';m.position.copy(r.position);m.quaternion.copy(r.quaternion);m.scale.copy(r.scale);
+  r.parent.add(m);m.bind(r.skeleton,r.bindMatrix);for(const p of parts)p.parent.remove(p);
+}
 function makeActor(kind,tint){
   const A=typeof kind==='string'?ACTOR[kind]:kind,src=ASSET[A.f].scene,o=SkeletonUtils.clone(src);
   const base=src.userData.h||(src.userData.h=(()=>{const b=new THREE.Box3().setFromObject(src);return b.max.y-b.min.y||2.4;})());
   const mat=cloneCharMat(ASSET[A.f].scene.getObjectByProperty('isMesh',true).material);
   mat.transparent=true;mat.emissive=new THREE.Color(0);if(tint){mat.color.set(0xffffff).lerp(tmpC.set(tint),0.28);}
-  o.traverse(n=>{if(n.isMesh){n.material=mat;n.frustumCulled=false;n.castShadow=true;if(A.hide&&A.hide.test(n.name))n.visible=false;}});
+  o.traverse(n=>{if(n.isMesh){n.material=mat;if(n.isSkinnedMesh){if(!n.geometry.boundingSphere)n.geometry.computeBoundingSphere();const bs=n.geometry.boundingSphere.clone();bs.radius*=1.6;n.boundingSphere=bs;n.frustumCulled=true;}else n.frustumCulled=false;n.castShadow=true;if(A.hide&&A.hide.test(n.name))n.visible=false;}});
   o.scale.setScalar(A.h/base*1.05);
   let hand=null;o.traverse(n=>{if(!hand&&/handslot.?r/i.test(n.name))hand=n;});
   if(A.w&&ASSET.prop[A.w]&&hand){const w=ASSET.prop[A.w].clone(true);w.position.set(0,0,0);w.traverse(n=>{if(n.isMesh){n.material=mat;n.castShadow=true;}});hand.add(w);}

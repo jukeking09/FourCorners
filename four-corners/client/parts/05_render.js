@@ -183,7 +183,7 @@ let blobTexC=null;
 function blobTex(){if(!blobTexC){const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),gr=g.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(0.5,'rgba(255,255,255,.6)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,64,64);blobTexC=new THREE.CanvasTexture(c);}return blobTexC;}
 /* the key light follows the hero of the view being drawn, so its shadow map always covers the room in front of the camera */
 function keyLightFor(v){
-  if(!SHADOWS)return;const wide=!v.h||(G.intro&&G.intro.kind==='floor')||!SET.fx;
+  if(!SHADOWS)return;const wide=!v.h||(G.intro&&G.intro.kind==='floor')||!SET.fx||!SET.shadows||DYN.low;
   if(sun.castShadow===wide)sun.castShadow=!wide;if(wide)return;
   const h=v.h,c=v.cam,fx=h.x*S+Math.cos(h.camYaw||0)*3.5,fz=h.y*S+Math.sin(h.camYaw||0)*3.5,k=18/2048;
   const tx=Math.round(fx/k)*k,tz=Math.round(fz/k)*k,d=curLook.keyDir||[-0.55,1,-0.38];

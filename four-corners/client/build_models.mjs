@@ -1,7 +1,7 @@
 // Builds optimized glTF bundles for Four Corners from the CC0 KayKit packs.
 import { NodeIO, Document } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { prune, dedup, quantize, resample, mergeDocuments, weld } from '@gltf-transform/functions';
+import { prune, dedup, quantize, resample, mergeDocuments, weld, join } from '@gltf-transform/functions';
 import fs from 'node:fs';
 
 const A=new URL('./kaykit',import.meta.url).pathname;
@@ -11,8 +11,9 @@ const DG=A+'/KayKit-Dungeon-Remastered-1.0/addons/kaykit_dungeon_remastered/Asse
 const OUT=new URL('./models',import.meta.url).pathname;fs.mkdirSync(OUT,{recursive:true});
 const io=new NodeIO().registerExtensions(ALL_EXTENSIONS);
 
-async function finish(doc,file,{anims=false}={}){
-  await doc.transform(dedup(),prune({keepLeaves:true,keepAttributes:false}),weld(),...(anims?[resample()]:[]),quantize({quantizeNormal:10,quantizePosition:14,quantizeTexcoord:12}));
+async function finish(doc,file,{anims=false,skinned=false}={}){
+  // skinned characters keep float positions so the game can merge each body into one draw call
+  await doc.transform(dedup(),prune({keepLeaves:true,keepAttributes:false}),weld(),...(anims?[resample()]:[]),...(skinned?[join({keepNamed:false})]:[]),quantize(skinned?{pattern:/^(NORMAL|TEXCOORD)/,quantizeNormal:10,quantizeTexcoord:12}:{quantizeNormal:10,quantizePosition:14,quantizeTexcoord:12}));
   for(const a of doc.getRoot().listAccessors())if(!a.listParents().some(p=>p.propertyType!=='Root'))a.dispose();
   await io.write(OUT+'/'+file,doc);
   console.log(file,(fs.statSync(OUT+'/'+file).size/1024).toFixed(0)+' KB');
@@ -23,7 +24,7 @@ async function character(src,file,keep){
   const doc=await io.read(src);const root=doc.getRoot();
   for(const a of root.listAnimations())killAnim(a);
   for(const n of root.listNodes()){const nm=n.getName();if(n.getMesh()&&!n.getSkin()&&ACCESSORY.test(nm)&&!keep.includes(nm)){n.getMesh().dispose();n.dispose();}}
-  await finish(doc,file);
+  await finish(doc,file,{skinned:true});
 }
 async function animations(src,file,keep){
   const doc=await io.read(src);const root=doc.getRoot();

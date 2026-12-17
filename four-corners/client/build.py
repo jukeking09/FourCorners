@@ -2,6 +2,7 @@ import glob
 HEAD='''import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { EffectComposer, Pass, EffectPass, Effect, EffectAttribute, BlendFunction, BloomEffect, VignetteEffect, HueSaturationEffect, BrightnessContrastEffect, ToneMappingEffect, ToneMappingMode, SMAAEffect, SMAAPreset, NoiseEffect } from 'postprocessing';
 import { selfHostedRoomApi } from './net_extra.js';
 '''
