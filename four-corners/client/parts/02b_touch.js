@@ -89,6 +89,7 @@ function touchUI(){
   let playing=TOUCH&&act&&!!me;
   if(playing&&G.phase==='duel')playing=!!G.duel&&(G.duel.a===me||G.duel.b===me);
   if(playing&&G.phase==='race')playing=!me.finished;
+  if(playing&&G.phase==='adv')playing=!me.dead;
   const show=TOUCH&&act;
   if(!playing&&TS.on)touchReset();
   TS.on=playing;
@@ -101,7 +102,7 @@ function touchUI(){
     if(!TS.stick)tGhost.style.display='flex';
     if(!tipShown&&G.countdown>0){tipShown=true;tipT=6;}
   }
-  const U=uiScale(),ihL=innerHeight/U,iwL=innerWidth/U,arena=G.mapKind==='arena',mm=arena?Math.round(mmSize(ihL)*0.7):mmSize(ihL);
+  const U=uiScale(),ihL=innerHeight/U,iwL=innerWidth/U,arena=G.mapKind==='arena',mm=G.mapKind==='adv'?Math.round(Math.min(250,ihL*0.32)):(arena?Math.round(mmSize(ihL)*0.7):mmSize(ihL));
   const mmBottom=arena?(iwL>1250?16:80)+mm:(iwL>1250?16:80)+mm;const top=Math.round((mmBottom+12)*U)+'px';
   if(tPPos!==top){tPPos=top;tPause.style.top=tFF.style.top=`calc(${top} + env(safe-area-inset-top))`;}
   const portrait=innerHeight>innerWidth*1.1;

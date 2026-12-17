@@ -1,5 +1,7 @@
 const gl=document.getElementById('gl'),hud=document.getElementById('hud'),hctx=hud.getContext('2d'),ov=document.getElementById('ov');
-const T=18,CELL=9,Q=27,N=54,W=N*T,STEP=1/60,KEYS_NEEDED=2;
+const T=18,CELL=9,Q=27,STEP=1/60,KEYS_NEEDED=2;
+/* map size: the race floor is 54x54 tiles (6x6 cells); the adventure map is bigger, so these can change per floor */
+let N=54,W=N*T,GW=6,CELLMAP=null;
 
 /* ---------- utils ---------- */
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
@@ -45,7 +47,7 @@ const FLOORS=[
   {name:'The Ashen Library',boss:'Archivist Ozren',bossCol:'#f77f00',bg:0x120c06,slab:['#3d3124','#433528','#4a3b2c'],grout:'#201910',wall:'#9a7f5f',torch:'#ffb347',deco:'ember',carpet:'#5c2a12',trim:'#f4d35e'},
   {name:'The Throne Below',boss:'The Corner King',bossCol:'#ffd166',bg:0x0b0710,slab:['#33283f','#382c45','#3e314c'],grout:'#1a1320',wall:'#7e6a96',torch:'#ff5d8f',deco:'ember',carpet:'#6b1d2a',trim:'#ffd166'},
 ];
-const FL=()=>FLOORS[clamp(G.floor-1,0,FLOORS.length-1)];
+const FL=()=>FLOORS[G.adv?(Math.max(1,G.floor)-1)%FLOORS.length:clamp(G.floor-1,0,FLOORS.length-1)];
 const def=(rows,cls)=>rows.map(([id,ab,name,rarity,desc,apply])=>({id,ab,name,rarity,desc,apply,cls:cls||null}));
 const ITEMS=def([
   ['boots','SB','Swift Boots',0,'+15% move speed',s=>{s.speed*=1.15;}],
@@ -173,11 +175,12 @@ function rollItem(w,cls,classShare){
 }
 
 /* ---------- grid ---------- */
-const grid=new Uint8Array(N*N);
+let grid=new Uint8Array(N*N);
+function setMapSize(n,gw,cellmap){CELLMAP=cellmap||null;if(N===n&&GW===gw)return;N=n;W=N*T;GW=gw;grid=new Uint8Array(N*N);fieldCache.clear();if(typeof onMapResize==='function')onMapResize();}
 const solidT=(tx,ty)=>tx<0||ty<0||tx>=N||ty>=N||grid[ty*N+tx]!==0;
 const solidAt=(x,y)=>solidT(Math.floor(x/T),Math.floor(y/T));
 const tileIdx=(x,y)=>Math.floor(y/T)*N+Math.floor(x/T);
-const roomId=(x,y)=>Math.floor(x/T/CELL)+Math.floor(y/T/CELL)*6;
+const roomId=(x,y)=>{const cx=Math.floor(x/T/CELL),cy=Math.floor(y/T/CELL);if(CELLMAP)return cx<0||cy<0||cx>=GW||cy>=GW?-1:CELLMAP[cy*GW+cx];return cx+cy*6;};
 const quadOf=(tx,ty)=>tx<Q?(ty<Q?0:3):(ty<Q?1:2);
 function roomRect(id){const gx=id%6,gy=(id/6)|0;return [(gx*CELL+1)*T,(gy*CELL+1)*T,(gx*CELL+8)*T,(gy*CELL+8)*T];}
 function boxHits(x,y,r){
@@ -339,7 +342,7 @@ function genQuadrant(seed,f){
   return {g,main,edges,rooms,enemies,chests,fountains,props,torches,spawn:center(0),boss:center(8),preBoss:center(main[main.length-2]),rune:{x:2.5*T,y:2.5*T},centers:main.map(center),miniType};
 }
 function fillGrid(L){
-  grid.fill(1);
+  setMapSize(54,6,null);grid.fill(1);
   for(let y=0;y<Q;y++)for(let x=0;x<Q;x++)for(let k=0;k<4;k++){const [gx,gy]=rotTile(x,y,k);grid[gy*N+gx]=L.g[y*Q+x];}
   fieldCache.clear();
 }
@@ -359,7 +362,7 @@ function applyDoorState(k){
 
 /* ---------- state ---------- */
 const G={zones:[],shop:null,minions:[],minionSeq:0,fx:[],nums:[],hitStop:0,paused:false,phase:'menu',mode:'2p',heroes:[],floor:0,floors:3,seed:0,layout:null,QS:[],enemies:[],projs:[],pickups:[],chests:[],runes:[],texts:[],swings:[],booms:[],keyFx:[],
-  raceTime:0,finished:0,endT:-1,prevWooden:-1,duel:null,bracket:null,draft:null,pact:null,countdown:0,goT:0,intro:null,outro:null,banner:null,autoT:0,autoFn:null,mapKind:'race',net:null,doorTiles:[]};
+  adv:null,raceTime:0,finished:0,endT:-1,prevWooden:-1,duel:null,bracket:null,draft:null,pact:null,countdown:0,goT:0,intro:null,outro:null,banner:null,autoT:0,autoFn:null,mapKind:'race',net:null,doorTiles:[]};
 const NOIN={mx:0,my:0,dash:false,atk:false};
 
 function makeHero(i,o){
@@ -371,7 +374,7 @@ function makeHero(i,o){
     dead:false,respawnT:0,finished:false,finishTime:0,place:-1,phoenixLeft:0,flash:0,shake:0,keys:0,cine:null,bossSeen:false,
     route:[],ri:0,orbitDir:1,orbitFlipT:2,stuckT:0,lastX:0,lastY:0,jitterT:0,jx:0,jy:0,bumped:false,boss:null,chests:[],rune:null,
     shots:[],shotSeq:0,seenSeq:-1,nx:0,ny:0,netProg:0,artsKey:'',mesh:null,
-    gold:0,level:1,xp:0,potions:0,bonusHp:0,hpBuys:0,hurtEvt:0,goldFl:0,swing:null};
+    gold:0,level:1,xp:0,potions:0,bonusHp:0,hpBuys:0,hurtEvt:0,goldFl:0,swing:null,score:0,kills:0,pk:0,deathN:0,seenDeath:0,killedBy:-1,lostGold:0,downed:false,reviveT:0,reviveEvt:0};
   recalc(h);h.hp=h.maxHpNow=h.stats.maxHp;
   return h;
 }

@@ -8,12 +8,14 @@ function canFF(){
   if(G.net)return false;
   if(!hasHumans()||autopilot)return true;
   if(G.phase==='race')return !G.heroes.some(h=>h.human&&h.local&&!h.finished);
+  if(G.phase==='adv')return !G.heroes.some(h=>h.human&&h.local);
   if(G.phase==='duel')return !(G.duel.a.human||G.duel.b.human);
   return false;
 }
 function update(dt){
   switch(G.phase){
     case 'race':updateRace(dt);break;
+    case 'adv':updateAdv(dt);break;
     case 'duel':updateDuel(dt);break;
     case 'draft':updateDraftBots(dt);updateTexts(dt);break;
     case 'pact':updatePactBot(dt);updateTexts(dt);break;
@@ -56,7 +58,7 @@ async function boot(){
 boot();
 
 /* test hook: lets a headless check drive the game without waiting */
-window.FC={breakdown(){const r={};scene.traverseVisible(o=>{if(!(o.isMesh||o.isPoints||o.isLine))return;const k=(o.isSkinnedMesh?'skinned':o.isInstancedMesh?'instanced':'mesh')+':'+(o.parent&&o.parent.name||o.name||'').slice(0,18);const g=o.geometry,t=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);r[k]=r[k]||[0,0];r[k][0]++;r[k][1]+=Math.round(t);});const tot={};for(const [k,v] of Object.entries(r)){const c=k.split(':')[0];tot[c]=tot[c]||[0,0];tot[c][0]+=v[0];tot[c][1]+=v[1];}return {tot,top:Object.entries(r).sort((a,b)=>b[1][1]-a[1][1]).slice(0,12)};},perf(){renderer.info.autoReset=false;renderer.info.reset();const t=performance.now();drawHUD(render3D(1/60));const r={ms:Math.round(performance.now()-t),calls:renderer.info.render.calls,tris:renderer.info.render.triangles,geos:renderer.info.memory.geometries,progs:renderer.info.programs.length};renderer.info.autoReset=true;return r;},G,startLocal,showMenu,simulate(sec){const n=Math.round(sec/STEP);G.hitStop=0;for(let i=0;i<n;i++){update(STEP);pressed.clear();}},draw(){drawHUD(render3D(1/60));},set auto(v){autopilot=!!v;},get auto(){return autopilot;},
+window.FC={breakdown(){const r={};scene.traverseVisible(o=>{if(!(o.isMesh||o.isPoints||o.isLine))return;const k=(o.isSkinnedMesh?'skinned':o.isInstancedMesh?'instanced':'mesh')+':'+(o.parent&&o.parent.name||o.name||'').slice(0,18);const g=o.geometry,t=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);r[k]=r[k]||[0,0];r[k][0]++;r[k][1]+=Math.round(t);});const tot={};for(const [k,v] of Object.entries(r)){const c=k.split(':')[0];tot[c]=tot[c]||[0,0];tot[c][0]+=v[0];tot[c][1]+=v[1];}return {tot,top:Object.entries(r).sort((a,b)=>b[1][1]-a[1][1]).slice(0,12)};},perf(){renderer.info.autoReset=false;renderer.info.reset();const t=performance.now();drawHUD(render3D(1/60));const r={ms:Math.round(performance.now()-t),calls:renderer.info.render.calls,tris:renderer.info.render.triangles,geos:renderer.info.memory.geometries,progs:renderer.info.programs.length};renderer.info.autoReset=true;return r;},G,startLocal,showMenu,hurt(i,d){hurtHero(G.heroes[i],d,0);},simulate(sec){const n=Math.round(sec/STEP);G.hitStop=0;for(let i=0;i<n;i++){update(STEP);pressed.clear();}},draw(){drawHUD(render3D(1/60));},set auto(v){autopilot=!!v;},get auto(){return autopilot;},
   online:{host(name,cls){return new Promise(res=>{const check=()=>{if(roomApi){showOnline();ov.querySelector('#nm').value=name;ov.querySelector(`.cls[data-c="${cls}"]`).click();ov.querySelector('#nm').value=name;ov.querySelector('#host').click();res(true);}else setTimeout(check,200);};check();});},
     code(){return G.net&&G.net.code;},start(){netStart(false);},
     join(name,cls,code){return new Promise(res=>{const check=()=>{if(roomApi){showOnline();ov.querySelector(`.cls[data-c="${cls}"]`).click();ov.querySelector('#nm').value=name;ov.querySelector('#code').value=code;ov.querySelector('#join').click();res(true);}else setTimeout(check,200);};check();});}}};

@@ -4,7 +4,7 @@
 // claude.ai version, so the same client code works with both.
 import { Room } from 'colyseus';
 
-const MAX_PRESENCE_BYTES = 6000;
+const MAX_PRESENCE_BYTES = 8000;
 
 export class RelayRoom extends Room {
   maxClients = 8;

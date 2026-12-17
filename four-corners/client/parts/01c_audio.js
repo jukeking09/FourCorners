@@ -66,8 +66,10 @@ const SFX={
 };
 const SFX_GAP={coin:0.05,block:0.08,levelup:0.3,hit:0.035,pew:0.07,swing:0.03,arrow:0.03,dagger:0.035,bolt:0.04,orb:0.04,kill:0.04,bossShot:0.08,crit:0.05,boom:0.05,hurt:0.08,door:0.1,open:0.1,heavy:0.06,bones:0.08,slam:0.15};
 function sfx(name,v){if(v===undefined)v=1;if(!AU.ctx||AU.ctx.state!=='running'||v<=0.01||!SFX[name])return;const now=AU.ctx.currentTime,gap=SFX_GAP[name]||0.02;if(AU.last[name]&&now-AU.last[name]<gap)return;AU.last[name]=now;try{SFX[name](v);}catch(e){}}
+function audAt(x,y){let best=1e9,any=false;for(const h of G.heroes)if(h.human&&h.local){any=true;const d=Math.hypot(h.x-x,h.y-y);if(d<best)best=d;}if(!any)return 0.35;return best<70?1:Math.max(0,1-(best-70)/330);}
 function audFor(h){
-  if(!h)return 0;let any=false;for(const x of G.heroes)if(x.human&&x.local){any=true;break;}
+  if(!h)return 0;
+  if(G.phase==='adv'){if(h.human&&h.local)return 1;return audAt(h.x,h.y);}let any=false;for(const x of G.heroes)if(x.human&&x.local){any=true;break;}
   if(!any)return 0.35;if(h.human&&h.local)return 1;
   if(G.duel&&(h===G.duel.a||h===G.duel.b))return 0.7;return 0;
 }
@@ -110,7 +112,8 @@ function musicTick(){
 function musicFor(){
   const p=G.phase;
   if(p==='menu'||!G.heroes.length)return 'menu';
-  if(p==='race'||p==='results'||p==='shop'||p==='draft'||p==='pact')return 'f'+clamp(G.floor,1,3);
+  if(p==='race'||p==='results'||p==='shop'||p==='draft'||p==='pact'||p==='adv')return 'f'+(G.adv?((Math.max(1,G.floor)-1)%3+1):clamp(G.floor,1,3));
+  if(p==='advOver')return 'menu';
   if(p==='outro'||p==='champion')return 'champ';
   return 'duel';
 }

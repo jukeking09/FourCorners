@@ -42,7 +42,7 @@ function showOnline(err){
   render(err);
 }
 function netInit(room,code,host,name,cls){
-  G.net={room,code,host,name,cls,peer:null,peers:new Map(),hostPeer:null,ep:0,pubT:0,pk:null,pa:null,myHero:-1,started:false,lobbyList:[],raceFl:0,duelEp:0,phaseKey:'',drSig:'',pcSig:'',brSig:'',appliedSteal:-1,hostGoneT:0,leftShown:false};
+  G.net={kind:menuKind,evSeen:0,hitSeen:new Map(),hits:[],hitSeq:0,room,code,host,name,cls,peer:null,peers:new Map(),hostPeer:null,ep:0,pubT:0,pk:null,pa:null,myHero:-1,started:false,lobbyList:[],raceFl:0,duelEp:0,phaseKey:'',drSig:'',pcSig:'',brSig:'',appliedSteal:-1,hostGoneT:0,leftShown:false};
   room.onPeers(ch=>netPeers(ch),err=>{if(G.net)netLost('The connection to the room ended ('+((err&&err.code)||'error')+').');});
 }
 function netLeave(){const n=G.net;if(!n)return;G.net=null;try{n.room.leave();}catch(e){}}
@@ -59,17 +59,19 @@ function renderLobby(){
   const list=n.host?n.lobbyList:(n.lobbyList||[]);
   const found=n.host||n.hostPeer;
   /* only redraw when something visible changed, so buttons are not replaced mid-click */
-  const sig=JSON.stringify([n.host,n.code,!!n.peer,!!found,list.map(l=>[l[0],l[1]])]);
+  const sig=JSON.stringify([n.host,n.code,!!n.peer,!!found,n.kind,list.map(l=>[l[0],l[1]])]);
   if(sig===n.lobbySig&&G.screen==='lobby'&&ov.style.display==='flex'&&ov.querySelector('.code'))return;
   n.lobbySig=sig;
   openOv(`<div class="card"><h2>${n.host?'Your online game':'Joined game'}</h2>
     <p class="sub">${n.host?(roomApi&&roomApi.selfHosted?'Give your friends this code. They open this same link, choose Play online, and join with it.':'Give your friends this code. They open this same page on claude.ai, choose Play online, and join with it.'):'You are in. The host starts the game when everyone is ready.'}</p>
     <div class="code">${esc(n.code)}</div>
+    ${n.host?`<div class="modes" id="lkind" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:10px 0">${[['race','Race'],['coop','Co-op'],['pvp','PvP']].map(k=>`<button class="mode${n.kind===k[0]?' on':''}" data-k="${k[0]}"><b>${k[1]}</b></button>`).join('')}</div>`:`<p class="sub" style="margin:8px 0">Game: <b>${({race:'Race',coop:'Co-op adventure',pvp:'PvP adventure'})[n.kind]||'Race'}</b></p>`}
     <ul class="plist">${list.length?list.map((l,i)=>`<li><span class="dot" style="background:${HERO_COLORS[i]}"></span><b>${esc(l[0])}</b><span class="hint" style="margin:0">${CLASSES[l[1]]?CLASSES[l[1]].name:''}${i===0?' · host':''}</span></li>`).join(''):''}
       ${!found?'<li class="hint" style="margin:0">Looking for the host… check the code if this takes long.</li>':''}
       ${list.length<4&&found?`<li class="hint" style="margin:0">${4-list.length} empty ${4-list.length===1?'corner goes':'corners go'} to bots</li>`:''}</ul>
     ${n.host?`<button class="btn go" id="go"${n.peer?'':' disabled'}>Start the game</button> `:'<span class="hint" style="margin:0 10px 0 0">Waiting for the host to start…</span>'}<button class="btn" id="leave">Leave</button></div>`,k=>{if(isConfirm(k)&&n.host&&n.peer)netStart(false);if(k==='Escape')showMenu();});
   bind('#go',()=>{if(n.peer)netStart(false);});bind('#leave',showMenu);
+  ov.querySelectorAll('#lkind [data-k]').forEach(b=>b.onclick=()=>{n.kind=b.dataset.k;menuKind=n.kind;renderLobby();});
 }
 function netStart(rematch){
   const n=G.net;if(!n||!n.host)return;
@@ -81,12 +83,12 @@ function netStart(rematch){
     const used=roster.map(r=>r.cls),free=shuffle(CLASS_KEYS.filter(c=>!used.includes(c))).concat(shuffle(CLASS_KEYS.slice())),ps=['sprinter','looter','balanced'];let bi=0;
     while(roster.length<4){roster.push({human:false,persona:ps[bi%3],cls:free[bi],name:BOT_NAMES[bi],local:true,owner:''});bi++;}
   }
-  n.started=true;n.ep=(R()*1e9)|0;n.duelEp=0;G.mode='online';
-  beginGame(roster);
+  n.started=true;n.ep=(R()*1e9)|0;n.duelEp=0;n.evSeen=0;n.hitSeen=new Map();G.mode='online';
+  beginGame(roster,n.kind);
 }
 function hostState(){
   const n=G.net;
-  if(!n.started)return {ph:'lobby',lb:n.lobbyList.map(l=>[l[0],l[1]])};
+  if(!n.started)return {ph:'lobby',kd:n.kind,lb:n.lobbyList.map(l=>[l[0],l[1]])};
   const H=G.heroes;
   return {ep:n.ep,ph:G.phase==='champion'?'outro':G.phase,fl:G.floor,nf:G.floors,sd:G.seed,pw:G.prevWooden,
     ro:H.map(h=>[h.id,h.name,h.cls,h.owner,h.personaKey]),
@@ -95,13 +97,14 @@ function hostState(){
     pc:G.pact&&G.phase==='pact'?{h:G.pact.h.id,r:G.pact.relic.id,d:G.pact.d}:0,
     sp:G.shop&&G.phase==='shop'?{f:G.shop.fl,d:G.shop.st.map(x=>x.done?1:0)}:0,
     br:G.bracket?{s:G.bracket.seeds.map(h=>h.id),i:G.bracket.idx,m:G.bracket.matches.map(m=>[m.a?m.a.id:-1,m.b?m.b.id:-1,m.winner?m.winner.id:-1,m.loser?m.loser.id:-1])}:0,
+    av:G.adv&&(G.phase==='adv'||G.phase==='advOver'||G.phase==='shop')?advHostAv():0,
     du:G.duel?{e:G.duel.ep,w:G.duel.winner?G.duel.winner.id:-1,l:G.duel.loser?G.duel.loser.id:-1,st:G.duel.steal||0,t:Math.round(G.duel.t*10)/10}:0};
 }
 function heroState(h){
   const qs=G.QS[h.q];
   const f=(h.dead?1:0)|(h.dashT>0?2:0)|(h.finished?4:0)|(h.invuln>0?8:0)|(h.shadowT>0?16:0)|(h.swingT>0?32:0)|(h.cine?64:0);
   return [h.id,Math.round(h.x),Math.round(h.y),Math.round(h.heading*100),Math.ceil(Math.max(0,h.hp)),Math.round(h.maxHpNow),f,h.keys,h.debt,qs&&qs.locked?qs.locked.id:-1,
-    h.finished?Math.round(h.finishTime*10):0,G.phase==='race'?Math.round(progress(h)):0,h.artifacts.map(a=>a.id).join('.'),G.phase==='duel'?h.shots:0,Math.round(h.aim*100),G.floor,G.duel?G.duel.ep:-1,h.deaths,h.pacts,h.shortcuts,h.gold,h.level,h.bonusHp||0,h.potions,h.xp,h.hurtEvt&255];
+    h.finished?Math.round(h.finishTime*10):0,G.phase==='race'?Math.round(progress(h)):0,h.artifacts.map(a=>a.id).join('.'),G.phase==='duel'||G.phase==='adv'?h.shots:0,Math.round(h.aim*100),G.floor,G.duel?G.duel.ep:-1,h.deaths,h.pacts,h.shortcuts,h.gold,h.level,h.bonusHp||0,h.potions,Math.round(h.xp*10)/10,h.hurtEvt&255,h.downed?1:0,Math.round((h.reviveT||0)*10),h.deathN||0,h.killedBy,h.lostGold||0,(h.reviveEvt||0)&255];
 }
 function applyHeroState(h,st){
   const sameFloor=st[15]===G.floor,inDuel=(G.phase==='duel'||G.phase==='duelResult')&&G.duel&&(h===G.duel.a||h===G.duel.b)&&st[16]===G.duel.ep;
@@ -109,6 +112,8 @@ function applyHeroState(h,st){
   const f=st[6];
   if(G.phase==='race'&&sameFloor){h.dead=!!(f&1);if((f&4)&&!h.finished){h.finished=true;h.finishTime=st[10]/10;}}
   if(inDuel)h.dead=!!(f&1);
+  if(G.phase==='adv'&&sameFloor&&st.length>26){h.dead=!!(f&1);h.downed=!!st[26];h.reviveT=st[27]/10;h.reviveEvt=st[31];
+    if(st[28]>(h.seenDeath||0)){h.seenDeath=st[28];h.deathN=st[28];h.killedBy=st[29];h.lostGold=st[30];advOnDeath(h);}}
   h.dashT=f&2?0.05:0;h.invuln=f&8?0.05:0;h.shadowT=f&16?0.05:0;if(f&32)h.swingT=0.1;h.netCine=!!(f&64);
   h.keys=st[7];h.debt=st[8];h.netProg=st[11];
   if(G.phase==='race'&&sameFloor){const qs=G.QS[h.q];if(qs){const lk=st[9]>=0?qs.byId.get(st[9])||null:null,go=h.keys>=KEYS_NEEDED;if(qs.locked!==lk||qs.gateOpen!==go){qs.locked=lk;qs.gateOpen=go;applyDoorState(h.q);}}}
@@ -117,13 +122,14 @@ function applyHeroState(h,st){
   if(st[12]!==h.artsKey||lv!==h.level||bh!==h.bonusHp){h.artsKey=st[12];h.level=lv;h.bonusHp=bh;const hp=h.hp,mh=h.maxHpNow;h.artifacts=st[12]?st[12].split('.').map(id=>ITEM_BY_ID[id]).filter(Boolean):[];h.stats=null;recalc(h);h.hp=hp;h.maxHpNow=mh;}
   h.aim=st[14]/100;h.deaths=st[17];h.pacts=st[18];h.shortcuts=st[19];
   if(inDuel&&G.phase==='duel'&&Array.isArray(st[13]))netShots(h,st[13]);
+  if(G.phase==='adv'&&sameFloor&&Array.isArray(st[13]))netShots(h,st[13]);
 }
 function netLerp(h,dt){if(Math.hypot(h.nx-h.x,h.ny-h.y)>80){h.x=h.nx;h.y=h.ny;}else{const k=1-Math.exp(-14*dt);h.x+=(h.nx-h.x)*k;h.y+=(h.ny-h.y)*k;}}
 function netShot(h,type,a,hv){
-  if(!G.net||G.phase!=='duel'||!h.local)return;
+  if(!G.net||(G.phase!=='duel'&&G.phase!=='adv')||!h.local)return;
   const s=h.stats;h.shotSeq++;
   h.shots.push([h.shotSeq,TYPES.indexOf(type),Math.round(h.x),Math.round(h.y),Math.round(a*1000)/1000,Math.round(s.dmg*10)/10,Math.round(s.projSpeed),Math.round(s.range),s.pierce,Math.round(s.aoe),s.multishot,Math.round(s.arc*100)/100,Math.round(s.crit*100)/100,s.critMult,hv?1:0]);
-  if(h.shots.length>6)h.shots.shift();
+  if(h.shots.length>(G.phase==='adv'?3:6))h.shots.shift();
 }
 function netShots(h,list){
   for(const r of list){
@@ -150,6 +156,7 @@ function netApply(){
       if(!p){if(!h.gone){h.gone=true;banner(`${h.name} left the game`,'#ff8a93');}continue;}
       h.gone=false;
       const st=Array.isArray(p.hs)?p.hs.find(s=>s&&s[0]===h.id):null;if(st)applyHeroState(h,st);
+      if(G.phase==='adv'&&Array.isArray(p.ht)&&p.hf===G.floor)advApplyHits(h,h.owner,p.ht);
       if(G.phase==='draft'&&G.draft&&p.pk&&p.pk.fl===G.floor&&pickerOf(G.draft)===h&&p.pk.t===G.draft.turn&&p.pk.i>=0&&p.pk.i<G.draft.pool.length&&!G.draft.taken[p.pk.i])draftTake(p.pk.i);
       if(G.phase==='pact'&&G.pact&&G.pact.h===h&&!G.pact.d&&p.pa&&p.pa.fl===G.floor)pactDecide(!!p.pa.y);
       if(G.phase==='shop'&&G.shop&&p.sh&&p.sh.fl===G.floor&&p.sh.d)G.shop.st[h.id].done=true;
@@ -161,6 +168,7 @@ function netApply(){
   if(!hp){if(G.screen==='lobby'&&n.hostPeer){n.hostPeer=null;renderLobby();}return;}
   const first=!n.hostPeer;n.hostPeer=hpeer;n.hostGoneT=0;
   if(hp.gs)applyHostState(hp.gs);
+  if(G.phase==='adv'&&G.adv){if(hp.mo)advApplyMonsters(hp.mo);if(Array.isArray(hp.ev))advApplyEvents(hp.ev);}
   if(first&&G.screen==='lobby')renderLobby();
   if(!n.started)return;
   for(const [peer,p] of n.peers){
@@ -172,10 +180,10 @@ function draftFrom(dr){return {order:dr.o.map(id=>G.heroes[id]),seq:dr.q,pool:dr
 function bracketFrom(br){const lb=['Semifinal 1','Semifinal 2','Final'],H=i=>i>=0?G.heroes[i]:null;G.bracket={seeds:br.s.map(i=>G.heroes[i]),idx:br.i,matches:br.m.map((m,i)=>({a:H(m[0]),b:H(m[1]),winner:H(m[2]),loser:H(m[3]),label:lb[i]}))};}
 function applyHostState(gs){
   const n=G.net;
-  if(gs.ph==='lobby'){n.lobbyList=gs.lb||[];if(n.started){n.started=false;}if(G.screen==='lobby')renderLobby();return;}
+  if(gs.ph==='lobby'){n.lobbyList=gs.lb||[];if(gs.kd&&gs.kd!==n.kind){n.kind=gs.kd;n.lobbySig='';}if(n.started){n.started=false;}if(G.screen==='lobby')renderLobby();return;}
   if(!Array.isArray(gs.ro))return;
   if(gs.ep!==n.ep){
-    n.ep=gs.ep;n.started=true;n.appliedSteal=-1;n.raceFl=0;n.duelEp=-1;n.phaseKey='';n.drSig=n.pcSig=n.brSig='';n.pk=n.pa=n.sh=null;
+    n.ep=gs.ep;n.started=true;n.evSeen=0;n.advKey='';G.adv=null;n.appliedSteal=-1;n.raceFl=0;n.duelEp=-1;n.phaseKey='';n.drSig=n.pcSig=n.brSig='';n.pk=n.pa=n.sh=null;
     G.heroes=gs.ro.map((r,i)=>makeHero(i,{human:!r[4],name:String(r[1]).slice(0,16),short:String(r[1]).slice(0,8),cls:CLASSES[r[2]]?r[2]:'knight',persona:r[4]||'',local:!!n.peer&&r[3]===n.peer,owner:r[3],ctrl:r[3]===n.peer?'p1':null}));
     n.myHero=G.heroes.findIndex(h=>h.local);
     Object.assign(G,{floor:0,mode:'online',screen:'game',bracket:null,draft:null,pact:null,duel:null,outro:null});
@@ -186,12 +194,19 @@ function applyHostState(gs){
   if(gs.ph==='race'){
     if(n.raceFl!==gs.fl){n.raceFl=gs.fl;n.pk=n.pa=n.sh=null;buildFloor(gs.sd,gs.fl);}
     G.heroes.forEach((h,i)=>{if(gs.pl[i]>=0&&h.place<0){h.place=gs.pl[i];const m=MEDALS[h.place];banner(`${h.name} takes ${m.n.toLowerCase()}`,m.c);}});
+  } else if((gs.ph==='adv'||gs.ph==='advOver')&&gs.av){
+    const k2=gs.fl+':'+gs.sd;
+    if(!G.adv||G.adv.kind!==gs.av.k)advInit(gs.av.k);
+    if(gs.ph==='adv'&&n.advKey!==k2){n.advKey=k2;n.pk=n.pa=n.sh=null;advBuildFloor(gs.sd,gs.fl);}
+    if(n.advKey===k2)advApplyHost(gs.av);
+    if(gs.ph==='advOver'&&G.phase!=='advOver'){advApplyHost(gs.av);advEnd();}
   } else if(gs.ph==='results'){
     if(n.phaseKey!==key){G.heroes.forEach((h,i)=>{h.place=gs.pl[i];h.finishTime=gs.ft[i]/10;h.finished=!!gs.fd[i];});G.phase='results';showResults(G.heroes.slice().sort((a,b)=>a.place-b.place));}
   } else if(gs.ph==='shop'&&gs.sp){
     if(!G.shop||G.shop.fl!==gs.sp.f||G.phase!=='shop'){G.heroes.forEach((h,i)=>{h.place=gs.pl[i];h.finishTime=gs.ft[i]/10;});
       G.shop={fl:gs.sp.f,order:G.heroes.slice().sort((a,b)=>a.place-b.place),t:0,st:shopState(),sig:''};for(const h of G.heroes)medalGold(h);G.phase='shop';renderShop(true);}
     G.heroes.forEach((h,i)=>{if(!h.local)G.shop.st[i].done=!!gs.sp.d[i];});
+    if(gs.av&&G.adv)advApplyHost(gs.av);
   } else if(gs.ph==='draft'&&gs.dr){
     const sig=JSON.stringify(gs.dr);if(n.drSig!==sig){n.drSig=sig;G.draft=draftFrom(gs.dr);G.phase='draft';renderDraft();}
   } else if(gs.ph==='pact'&&gs.pc){
@@ -218,6 +233,8 @@ function netTick(dt){
   if(!n.host&&n.started){if(!n.hostPeer||!n.peers.has(n.hostPeer))n.hostGoneT+=dt;else n.hostGoneT=0;if(n.hostGoneT>6&&!n.leftShown){n.leftShown=true;netLost('The host left the game.');return;}}
   n.pubT-=dt;if(n.pubT>0)return;n.pubT=0.05;
   const p={v:2,role:n.host?'host':'guest',code:n.code,nm:n.name,cls:n.cls,hs:n.started?G.heroes.filter(h=>h.local).map(heroState):null,gs:n.host?hostState():null,pk:n.pk,pa:n.pa,sh:n.sh};
+  if(n.started&&G.phase==='adv'&&G.adv)advPresence(p);
+  else{p.mo=null;p.ev=null;p.ht=null;}
   if(JSON.stringify(p).length>3800&&p.hs)for(const s of p.hs)if(Array.isArray(s[13]))s[13]=s[13].slice(-2);
   n.room.presence(p).catch(()=>{});
 }

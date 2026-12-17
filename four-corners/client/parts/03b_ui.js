@@ -1,6 +1,6 @@
 /* ---------- pause and settings ---------- */
 let remapTarget=null,settingsBack=null;
-const gameActive=()=>G.phase==='race'||G.phase==='duel';
+const gameActive=()=>G.phase==='race'||G.phase==='duel'||G.phase==='adv';
 function openPause(){
   if(!gameActive())return;
   if(document.pointerLockElement)try{document.exitPointerLock();}catch(e){}

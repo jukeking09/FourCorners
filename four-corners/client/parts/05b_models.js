@@ -1,5 +1,5 @@
 /* ---------- glTF models (CC0 KayKit packs) and post-processing ---------- */
-const ASSET={clips:{hero:{},skel:{}},prop:{}};let assetsReady=false;
+const ASSET={clips:{hero:{},skel:{}},prop:{}};let assetsReady=false;const ADV_CULL_ACC=true;
 const MODEL_FILES=['knight','ranger','mage','rogue','barbarian','sk_minion','sk_rogue','sk_warrior','sk_mage','anim_hero','anim_skel','props'];
 function toFloatGeo(src,mx){
   const g=new THREE.BufferGeometry();
@@ -92,7 +92,7 @@ function makeActor(kind,tint){
   const base=src.userData.h||(src.userData.h=(()=>{const b=new THREE.Box3().setFromObject(src);return b.max.y-b.min.y||2.4;})());
   const mat=cloneCharMat(ASSET[A.f].scene.getObjectByProperty('isMesh',true).material);
   mat.transparent=true;mat.emissive=new THREE.Color(0);if(tint){mat.color.set(0xffffff).lerp(tmpC.set(tint),0.28);}
-  o.traverse(n=>{if(n.isMesh){n.material=mat;if(n.isSkinnedMesh){if(!n.geometry.boundingSphere)n.geometry.computeBoundingSphere();const bs=n.geometry.boundingSphere.clone();bs.radius*=1.6;n.boundingSphere=bs;n.frustumCulled=true;}else n.frustumCulled=false;n.castShadow=true;if(A.hide&&A.hide.test(n.name))n.visible=false;}});
+  o.traverse(n=>{if(n.isMesh){n.material=mat;if(n.isSkinnedMesh){if(!n.geometry.boundingSphere)n.geometry.computeBoundingSphere();const bs=n.geometry.boundingSphere.clone();bs.radius*=1.6;n.boundingSphere=bs;n.frustumCulled=true;}else n.frustumCulled=G.mapKind==='adv'||ADV_CULL_ACC;n.castShadow=true;if(A.hide&&A.hide.test(n.name))n.visible=false;}});
   o.scale.setScalar(A.h/base*1.05);
   let hand=null;o.traverse(n=>{if(!hand&&/handslot.?r/i.test(n.name))hand=n;});
   if(A.w&&ASSET.prop[A.w]&&hand){const w=ASSET.prop[A.w].clone(true);w.position.set(0,0,0);w.traverse(n=>{if(n.isMesh){n.material=mat;n.castShadow=true;}});hand.add(w);}
@@ -101,7 +101,8 @@ function makeActor(kind,tint){
   if(hand){hand.traverse(n=>{if(blade||!n.isMesh||!n.visible)return;n.geometry.computeBoundingBox();const b=n.geometry.boundingBox;if(b.max.y-b.min.y>0.3)blade={node:n,b:new THREE.Vector3(0,Math.max(b.min.y,b.max.y*0.22),0),t:new THREE.Vector3(0,b.max.y,0)};});
     if(!blade)blade={node:hand,b:new THREE.Vector3(0,0,0),t:new THREE.Vector3(0,0.45,0)};}
   const grp=new THREE.Group();grp.add(o);
-  const a={kind,rig:A.rig,grp,obj:o,mat,mixer:new THREE.AnimationMixer(o),cur:'',act:null,lockT:0,tint:tint?new THREE.Color(tint):null,blade,hitT:9,hitS:0,hx:0,hz:0,flashT:0,flashC:new THREE.Color(1,1,1),trail:null};
+  const acc=[];o.traverse(n=>{if(n.isMesh&&!n.isSkinnedMesh&&n.visible)acc.push(n);});
+  const a={acc,kind,rig:A.rig,grp,obj:o,mat,mixer:new THREE.AnimationMixer(o),cur:'',act:null,lockT:0,tint:tint?new THREE.Color(tint):null,blade,hitT:9,hitS:0,hx:0,hz:0,flashT:0,flashC:new THREE.Color(1,1,1),trail:null};
   grp.userData.actor=a;return a;
 }
 function play(a,name,o={}){
@@ -254,6 +255,7 @@ function drawViews(t,vs){
       const qv=quadOf(Math.floor(v.h.sx/T),Math.floor(v.h.sy/T));qGroups.forEach((g,q)=>g.visible=q===qv);
       /* enemies of other corners are clipped away anyway: skip drawing them */
       for(const e of G.enemies)if(e.mesh){if(e._v0===undefined)e._v0=e.mesh.visible;e.mesh.visible=e._v0&&e.q===v.h.q;}}
+    else if(G.mapKind==='adv'){renderer.clippingPlanes=[];advCull(v);advViewMood(v);advHideUnseen(v);}
     else{renderer.clippingPlanes=[];qGroups.forEach(g=>g.visible=true);for(const e of G.enemies)if(e._v0!==undefined&&e.mesh)e.mesh.visible=e._v0;}
     /* the camera never ends up inside its own hero: fade the hero when the camera is pulled in tight */
     if(v.h&&v.h.actor){const a=v.h.actor;a._op=a.mat.opacity;const d=v.cam.position.distanceTo(a.grp.position.clone().setY(0.6));if(d<0.75)a.mat.opacity*=clamp((d-0.3)/0.45,0.35,1);}
@@ -261,6 +263,7 @@ function drawViews(t,vs){
     else{renderer.setScissorTest(true);renderer.setViewport(x,y,w,hh);renderer.setScissor(x,y,w,hh);}
     renderer.render(scene,v.cam);
     if(v.h&&v.h.actor&&v.h.actor._op!==undefined){v.h.actor.mat.opacity=v.h.actor._op;v.h.actor._op=undefined;}
+    if(_hid.length)advShowAll();
   }
   renderer.clippingPlanes=[];qGroups.forEach(g=>g.visible=true);for(const e of G.enemies)if(e._v0!==undefined){if(e.mesh)e.mesh.visible=e._v0;e._v0=undefined;}
   if(t){t.scissorTest=false;t.viewport.set(0,0,W,H);}else{renderer.setScissorTest(false);renderer.setViewport(0,0,lowW,lowH);}
