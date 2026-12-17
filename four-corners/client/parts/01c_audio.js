@@ -59,9 +59,12 @@ const SFX={
   pick:v=>arp([0,5,9],659,0.05,{type:'triangle',dur:0.15,vol:0.1*v}),
   heavy:v=>{tone({type:'sine',f0:150,f1:45,dur:0.16,vol:0.32*v});hiss({dur:0.09,vol:0.26*v,filter:'lowpass',f0:2200,f1:300});tone({type:'square',f0:330,f1:110,dur:0.06,vol:0.06*v,filter:'lowpass',ff:1200});},
   bones:v=>{for(let i=0;i<3;i++)tone({type:'square',f0:900+i*260,f1:500,dur:0.04,vol:0.05*v,delay:i*0.045,filter:'bandpass',ff:1800,q:3});},
+  levelup:v=>{arp([0,4,7,12,16],523,0.06,{type:'triangle',dur:0.25,vol:0.11*v});tone({type:'sine',f0:262,f1:523,dur:0.35,vol:0.08*v});},
+  coin:v=>{tone({type:'square',f0:1320,dur:0.05,vol:0.05*v,filter:'lowpass',ff:4000});tone({type:'square',f0:1760,dur:0.09,vol:0.05*v,delay:0.05,filter:'lowpass',ff:4000});},
+  block:v=>{tone({type:'square',f0:1400,f1:900,dur:0.06,vol:0.07*v,filter:'bandpass',ff:2200,q:4});hiss({dur:0.05,vol:0.12*v,filter:'highpass',f0:3500});},
   slam:v=>{tone({type:'sine',f0:80,f1:30,dur:0.45,vol:0.4*v});hiss({dur:0.35,vol:0.3*v,filter:'lowpass',f0:900,f1:120});},
 };
-const SFX_GAP={hit:0.035,pew:0.07,swing:0.03,arrow:0.03,dagger:0.035,bolt:0.04,orb:0.04,kill:0.04,bossShot:0.08,crit:0.05,boom:0.05,hurt:0.08,door:0.1,open:0.1,heavy:0.06,bones:0.08,slam:0.15};
+const SFX_GAP={coin:0.05,block:0.08,levelup:0.3,hit:0.035,pew:0.07,swing:0.03,arrow:0.03,dagger:0.035,bolt:0.04,orb:0.04,kill:0.04,bossShot:0.08,crit:0.05,boom:0.05,hurt:0.08,door:0.1,open:0.1,heavy:0.06,bones:0.08,slam:0.15};
 function sfx(name,v){if(v===undefined)v=1;if(!AU.ctx||AU.ctx.state!=='running'||v<=0.01||!SFX[name])return;const now=AU.ctx.currentTime,gap=SFX_GAP[name]||0.02;if(AU.last[name]&&now-AU.last[name]<gap)return;AU.last[name]=now;try{SFX[name](v);}catch(e){}}
 function audFor(h){
   if(!h)return 0;let any=false;for(const x of G.heroes)if(x.human&&x.local){any=true;break;}
@@ -107,7 +110,7 @@ function musicTick(){
 function musicFor(){
   const p=G.phase;
   if(p==='menu'||!G.heroes.length)return 'menu';
-  if(p==='race'||p==='results'||p==='draft'||p==='pact')return 'f'+clamp(G.floor,1,3);
+  if(p==='race'||p==='results'||p==='shop'||p==='draft'||p==='pact')return 'f'+clamp(G.floor,1,3);
   if(p==='outro'||p==='champion')return 'champ';
   return 'duel';
 }

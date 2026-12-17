@@ -1,6 +1,8 @@
 /* ---------- loop ---------- */
 let lowW=1,lowH=1,hdpr=1;
-function resize(){const iw=innerWidth,ih=innerHeight,PXS=SET.pixel;lowW=Math.max(1,Math.ceil(iw/PXS));lowH=Math.max(1,Math.ceil(ih/PXS));if(renderer){renderer.setSize(lowW,lowH,false);if(composer)composer.setSize(lowW,lowH,false);}hdpr=window.devicePixelRatio||1;hud.width=Math.floor(iw*hdpr);hud.height=Math.floor(ih*hdpr);}
+/* full device resolution, capped (2x desktop, 1.5x phones); the old "pixel size" setting now only lowers resolution on its chunkiest step, for slow devices */
+function renderScale(){let pr=Math.min(MOBILE?1.5:2,window.devicePixelRatio||1);pr*=SET.pixel===4?0.65:SET.pixel===3?0.85:1;return Math.max(0.5,pr);}
+function resize(){const iw=innerWidth,ih=innerHeight,pr=renderScale();lowW=Math.max(1,Math.round(iw*pr));lowH=Math.max(1,Math.round(ih*pr));if(renderer){renderer.setSize(lowW,lowH,false);if(composer)composer.setSize(lowW,lowH,false);}hdpr=window.devicePixelRatio||1;hud.width=Math.floor(iw*hdpr);hud.height=Math.floor(ih*hdpr);}
 function canFF(){
   if(G.net)return false;
   if(!hasHumans()||autopilot)return true;

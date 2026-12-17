@@ -93,6 +93,7 @@ function hostState(){
     pts:H.map(h=>h.points),stk:H.map(h=>h.streak),bty:H.map(h=>h.bounty),pl:H.map(h=>h.place),ft:H.map(h=>Math.round(h.finishTime*10)),fd:H.map(h=>h.finished?1:0),tt:H.map(h=>Math.round(h.totalTime*10)),hi:H.map(h=>h.places.join('')),
     dr:G.draft&&G.phase==='draft'?{p:G.draft.pool.map(a=>a.id),t:G.draft.taken.map(x=>x?x.id:-1),u:G.draft.turn,o:G.draft.order.map(h=>h.id),q:G.draft.seq}:0,
     pc:G.pact&&G.phase==='pact'?{h:G.pact.h.id,r:G.pact.relic.id,d:G.pact.d}:0,
+    sp:G.shop&&G.phase==='shop'?{f:G.shop.fl,d:G.shop.st.map(x=>x.done?1:0)}:0,
     br:G.bracket?{s:G.bracket.seeds.map(h=>h.id),i:G.bracket.idx,m:G.bracket.matches.map(m=>[m.a?m.a.id:-1,m.b?m.b.id:-1,m.winner?m.winner.id:-1,m.loser?m.loser.id:-1])}:0,
     du:G.duel?{e:G.duel.ep,w:G.duel.winner?G.duel.winner.id:-1,l:G.duel.loser?G.duel.loser.id:-1,st:G.duel.steal||0,t:Math.round(G.duel.t*10)/10}:0};
 }
@@ -100,7 +101,7 @@ function heroState(h){
   const qs=G.QS[h.q];
   const f=(h.dead?1:0)|(h.dashT>0?2:0)|(h.finished?4:0)|(h.invuln>0?8:0)|(h.shadowT>0?16:0)|(h.swingT>0?32:0)|(h.cine?64:0);
   return [h.id,Math.round(h.x),Math.round(h.y),Math.round(h.heading*100),Math.ceil(Math.max(0,h.hp)),Math.round(h.maxHpNow),f,h.keys,h.debt,qs&&qs.locked?qs.locked.id:-1,
-    h.finished?Math.round(h.finishTime*10):0,G.phase==='race'?Math.round(progress(h)):0,h.artifacts.map(a=>a.id).join('.'),G.phase==='duel'?h.shots:0,Math.round(h.aim*100),G.floor,G.duel?G.duel.ep:-1,h.deaths,h.pacts,h.shortcuts];
+    h.finished?Math.round(h.finishTime*10):0,G.phase==='race'?Math.round(progress(h)):0,h.artifacts.map(a=>a.id).join('.'),G.phase==='duel'?h.shots:0,Math.round(h.aim*100),G.floor,G.duel?G.duel.ep:-1,h.deaths,h.pacts,h.shortcuts,h.gold,h.level,h.bonusHp||0,h.potions,h.xp,h.hurtEvt&255];
 }
 function applyHeroState(h,st){
   const sameFloor=st[15]===G.floor,inDuel=(G.phase==='duel'||G.phase==='duelResult')&&G.duel&&(h===G.duel.a||h===G.duel.b)&&st[16]===G.duel.ep;
@@ -111,7 +112,9 @@ function applyHeroState(h,st){
   h.dashT=f&2?0.05:0;h.invuln=f&8?0.05:0;h.shadowT=f&16?0.05:0;if(f&32)h.swingT=0.1;h.netCine=!!(f&64);
   h.keys=st[7];h.debt=st[8];h.netProg=st[11];
   if(G.phase==='race'&&sameFloor){const qs=G.QS[h.q];if(qs){const lk=st[9]>=0?qs.byId.get(st[9])||null:null,go=h.keys>=KEYS_NEEDED;if(qs.locked!==lk||qs.gateOpen!==go){qs.locked=lk;qs.gateOpen=go;applyDoorState(h.q);}}}
-  if(st[12]!==h.artsKey){h.artsKey=st[12];const hp=h.hp,mh=h.maxHpNow;h.artifacts=st[12]?st[12].split('.').map(id=>ITEM_BY_ID[id]).filter(Boolean):[];h.stats=null;recalc(h);h.hp=hp;h.maxHpNow=mh;}
+  if(st.length>20){h.gold=st[20]|0;h.potions=st[23]|0;h.xp=st[24]|0;if(st[25]!==undefined)h.hurtEvt=st[25];}
+  const lv=st.length>21?st[21]|0:h.level,bh=st.length>22?st[22]|0:h.bonusHp;
+  if(st[12]!==h.artsKey||lv!==h.level||bh!==h.bonusHp){h.artsKey=st[12];h.level=lv;h.bonusHp=bh;const hp=h.hp,mh=h.maxHpNow;h.artifacts=st[12]?st[12].split('.').map(id=>ITEM_BY_ID[id]).filter(Boolean):[];h.stats=null;recalc(h);h.hp=hp;h.maxHpNow=mh;}
   h.aim=st[14]/100;h.deaths=st[17];h.pacts=st[18];h.shortcuts=st[19];
   if(inDuel&&G.phase==='duel'&&Array.isArray(st[13]))netShots(h,st[13]);
 }
@@ -149,6 +152,7 @@ function netApply(){
       const st=Array.isArray(p.hs)?p.hs.find(s=>s&&s[0]===h.id):null;if(st)applyHeroState(h,st);
       if(G.phase==='draft'&&G.draft&&p.pk&&p.pk.fl===G.floor&&pickerOf(G.draft)===h&&p.pk.t===G.draft.turn&&p.pk.i>=0&&p.pk.i<G.draft.pool.length&&!G.draft.taken[p.pk.i])draftTake(p.pk.i);
       if(G.phase==='pact'&&G.pact&&G.pact.h===h&&!G.pact.d&&p.pa&&p.pa.fl===G.floor)pactDecide(!!p.pa.y);
+      if(G.phase==='shop'&&G.shop&&p.sh&&p.sh.fl===G.floor&&p.sh.d)G.shop.st[h.id].done=true;
     }
     return;
   }
@@ -171,7 +175,7 @@ function applyHostState(gs){
   if(gs.ph==='lobby'){n.lobbyList=gs.lb||[];if(n.started){n.started=false;}if(G.screen==='lobby')renderLobby();return;}
   if(!Array.isArray(gs.ro))return;
   if(gs.ep!==n.ep){
-    n.ep=gs.ep;n.started=true;n.appliedSteal=-1;n.raceFl=0;n.duelEp=-1;n.phaseKey='';n.drSig=n.pcSig=n.brSig='';n.pk=n.pa=null;
+    n.ep=gs.ep;n.started=true;n.appliedSteal=-1;n.raceFl=0;n.duelEp=-1;n.phaseKey='';n.drSig=n.pcSig=n.brSig='';n.pk=n.pa=n.sh=null;
     G.heroes=gs.ro.map((r,i)=>makeHero(i,{human:!r[4],name:String(r[1]).slice(0,16),short:String(r[1]).slice(0,8),cls:CLASSES[r[2]]?r[2]:'knight',persona:r[4]||'',local:!!n.peer&&r[3]===n.peer,owner:r[3],ctrl:r[3]===n.peer?'p1':null}));
     n.myHero=G.heroes.findIndex(h=>h.local);
     Object.assign(G,{floor:0,mode:'online',screen:'game',bracket:null,draft:null,pact:null,duel:null,outro:null});
@@ -180,10 +184,14 @@ function applyHostState(gs){
   G.prevWooden=gs.pw;G.floors=gs.nf||3;
   const key=gs.ph+':'+gs.fl+':'+(gs.du?gs.du.e:0);
   if(gs.ph==='race'){
-    if(n.raceFl!==gs.fl){n.raceFl=gs.fl;n.pk=n.pa=null;buildFloor(gs.sd,gs.fl);}
+    if(n.raceFl!==gs.fl){n.raceFl=gs.fl;n.pk=n.pa=n.sh=null;buildFloor(gs.sd,gs.fl);}
     G.heroes.forEach((h,i)=>{if(gs.pl[i]>=0&&h.place<0){h.place=gs.pl[i];const m=MEDALS[h.place];banner(`${h.name} takes ${m.n.toLowerCase()}`,m.c);}});
   } else if(gs.ph==='results'){
     if(n.phaseKey!==key){G.heroes.forEach((h,i)=>{h.place=gs.pl[i];h.finishTime=gs.ft[i]/10;h.finished=!!gs.fd[i];});G.phase='results';showResults(G.heroes.slice().sort((a,b)=>a.place-b.place));}
+  } else if(gs.ph==='shop'&&gs.sp){
+    if(!G.shop||G.shop.fl!==gs.sp.f||G.phase!=='shop'){G.heroes.forEach((h,i)=>{h.place=gs.pl[i];h.finishTime=gs.ft[i]/10;});
+      G.shop={fl:gs.sp.f,order:G.heroes.slice().sort((a,b)=>a.place-b.place),t:0,st:shopState(),sig:''};for(const h of G.heroes)medalGold(h);G.phase='shop';renderShop(true);}
+    G.heroes.forEach((h,i)=>{if(!h.local)G.shop.st[i].done=!!gs.sp.d[i];});
   } else if(gs.ph==='draft'&&gs.dr){
     const sig=JSON.stringify(gs.dr);if(n.drSig!==sig){n.drSig=sig;G.draft=draftFrom(gs.dr);G.phase='draft';renderDraft();}
   } else if(gs.ph==='pact'&&gs.pc){
@@ -209,7 +217,7 @@ function netTick(dt){
   const n=G.net;if(!n)return;
   if(!n.host&&n.started){if(!n.hostPeer||!n.peers.has(n.hostPeer))n.hostGoneT+=dt;else n.hostGoneT=0;if(n.hostGoneT>6&&!n.leftShown){n.leftShown=true;netLost('The host left the game.');return;}}
   n.pubT-=dt;if(n.pubT>0)return;n.pubT=0.05;
-  const p={v:2,role:n.host?'host':'guest',code:n.code,nm:n.name,cls:n.cls,hs:n.started?G.heroes.filter(h=>h.local).map(heroState):null,gs:n.host?hostState():null,pk:n.pk,pa:n.pa};
+  const p={v:2,role:n.host?'host':'guest',code:n.code,nm:n.name,cls:n.cls,hs:n.started?G.heroes.filter(h=>h.local).map(heroState):null,gs:n.host?hostState():null,pk:n.pk,pa:n.pa,sh:n.sh};
   if(JSON.stringify(p).length>3800&&p.hs)for(const s of p.hs)if(Array.isArray(s[13]))s[13]=s[13].slice(-2);
   n.room.presence(p).catch(()=>{});
 }

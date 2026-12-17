@@ -9,22 +9,23 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#07090d;--panel:#10141d;--ink:#e9edf4;--mute:#8d97aa;--line:#242c3b;--gold:#ffd166;--curse:#e63946;--accent:#4cc9f0}
+@import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&display=swap");
+:root{color-scheme:dark;--bg:#07090d;--panel:#10141d;--ink:#ece6da;--mute:#9a96a0;--line:#3a3328;--gilt:#d6b26e;--gold:#ffd166;--curse:#e63946;--accent:#4cc9f0}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
-h1,h2{font-family:"Pixelify Sans",monospace;margin:0 0 8px;line-height:1.05}
+h1,h2{font-family:"Cormorant Garamond",Georgia,serif;margin:0 0 8px;line-height:1.05}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <style>
 #gl,#hud{position:fixed;inset:0;width:100vw;height:100vh;display:block}
-#gl{image-rendering:crisp-edges;image-rendering:pixelated;touch-action:none;cursor:grab}
+#gl{touch-action:none;cursor:grab}
 #hud{pointer-events:none}
 #ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(4,6,10,.5)}
-.card{background:rgba(16,20,29,.94);border:1px solid var(--line);border-radius:16px;padding:24px 28px;width:min(900px,100%);max-height:100%;overflow:auto;box-shadow:0 24px 80px rgba(0,0,0,.6)}
-h1{font-size:50px;font-weight:800;color:var(--gold)}
-h2{font-size:32px;font-weight:800}
+.card{background:linear-gradient(180deg,rgba(18,19,27,.95),rgba(9,10,15,.96));border:1px solid rgba(214,178,110,.45);outline:1px solid rgba(214,178,110,.14);outline-offset:-6px;border-radius:10px;padding:24px 28px;width:min(900px,100%);max-height:100%;overflow:auto;box-shadow:0 24px 80px rgba(0,0,0,.6)}
+h1{font-size:56px;font-weight:700;color:var(--gold);letter-spacing:.02em}
+h2{font-size:36px;font-weight:700;letter-spacing:.01em}
 .sub{color:#b9c2d1;margin:0 0 16px;max-width:70ch}
 .btn{font:700 16px Inter,sans-serif;color:var(--ink);background:#1b2231;border:1px solid #2f3a4f;border-radius:10px;padding:11px 18px;min-height:44px;cursor:pointer}
 .btn:hover{border-color:#5a6b8c}
@@ -53,7 +54,7 @@ kbd{font:700 13px Inter,sans-serif;background:#222a3a;border:1px solid #38445c;b
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:12px;margin:12px 0}
 .art{position:relative;display:flex;flex-direction:column;justify-content:flex-start;background:#0b0f16;border:2px solid var(--line);border-radius:12px;padding:14px 14px 30px;cursor:pointer;min-height:150px;text-align:left;font:inherit;color:inherit}
 .art .rar{font-size:13px;font-weight:800}
-.art .nm{font-family:"Pixelify Sans",monospace;font-size:20px;font-weight:800;margin:4px 0 6px;line-height:1.1}
+.art .nm{font-family:"Cormorant Garamond",Georgia,serif;font-size:20px;font-weight:800;margin:4px 0 6px;line-height:1.1}
 .art .ds{color:#c3cbd8;font-size:14px}
 .art.sel{box-shadow:0 0 0 3px var(--ink)}
 .art.taken{opacity:.38;cursor:default}
@@ -64,7 +65,7 @@ kbd{font:700 13px Inter,sans-serif;background:#222a3a;border:1px solid #38445c;b
 .chip.done{opacity:.45}
 .prompt{font-weight:800;font-size:17px;margin:6px 0 0}
 .pact{border:2px solid var(--curse);border-radius:14px;padding:16px 18px;background:#1a0b0e;margin:12px 0 16px}
-.pact .nm{font-family:"Pixelify Sans",monospace;font-size:24px;font-weight:800;color:#ff8a93}
+.pact .nm{font-family:"Cormorant Garamond",Georgia,serif;font-size:24px;font-weight:800;color:#ff8a93}
 .bracket{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px;margin:12px 0 16px}
 .match{background:#0b0f16;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 .match.next{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
@@ -74,19 +75,19 @@ kbd{font:700 13px Inter,sans-serif;background:#222a3a;border:1px solid #38445c;b
 .won{color:var(--gold)}
 .classes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:10px;margin:10px 0}
 .cls{display:flex;flex-direction:column;gap:4px;text-align:left;font:inherit;color:var(--ink);background:#0b0f16;border:2px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;min-height:44px}
-.cls b{font-family:"Pixelify Sans",monospace;font-size:22px}.cls span{color:#b9c2d1;font-size:14px}.cls i{font-style:normal;font-size:13px;font-weight:700}
+.cls b{font-family:"Cormorant Garamond",Georgia,serif;font-size:22px}.cls span{color:#b9c2d1;font-size:14px}.cls i{font-style:normal;font-size:13px;font-weight:700}
 .cls.on{border-color:var(--gold);background:#17140b}.cls.p2{border-color:#f72585;background:#1a0c14}.cls.on.p2{box-shadow:inset 0 0 0 2px #f72585}
 .pick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0}
 input.txt{font:16px Inter,sans-serif;color:var(--ink);background:#0b0f16;border:1px solid #2f3a4f;border-radius:10px;padding:10px 12px;min-height:44px;width:min(260px,100%)}
 input.txt:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.code{font-family:"Pixelify Sans",monospace;font-size:40px;letter-spacing:.08em;color:var(--gold)}
+.code{font-family:"Cormorant Garamond",Georgia,serif;font-size:40px;letter-spacing:.08em;color:var(--gold)}
 .plist{list-style:none;padding:0;margin:8px 0 14px}.plist li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .err{color:#ff8a93;font-weight:700}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .setrow{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 4.5em;gap:10px;align-items:center;margin:8px 0}
 .setrow output{color:var(--mute);font-size:14px;text-align:right}
 .seg{display:flex;flex-wrap:wrap;gap:6px}.seg .btn{padding:8px 12px;font-size:14px}
-.btn.key{min-width:7.5em;padding:6px 10px;font:700 14px "Pixelify Sans",monospace}
+.btn.key{min-width:7.5em;padding:6px 10px;font:700 14px "Cormorant Garamond",Georgia,serif}
 input[type=range]{width:100%;height:44px;accent-color:var(--gold);background:transparent}
 input[type=range]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .scroll{overflow-x:auto}
