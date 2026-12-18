@@ -1,6 +1,6 @@
 /* ---------- glTF models (CC0 KayKit packs) and post-processing ---------- */
 const ASSET={clips:{hero:{},skel:{}},prop:{}};let assetsReady=false;const ADV_CULL_ACC=true;
-const MODEL_FILES=['knight','ranger','mage','rogue','barbarian','sk_minion','sk_rogue','sk_warrior','sk_mage','anim_hero','anim_skel','props'];
+const MODEL_FILES=['knight','ranger','mage','rogue','barbarian','sk_minion','sk_rogue','sk_warrior','sk_mage','anim_hero','anim_skel','props','weapons'];
 function toFloatGeo(src,mx){
   const g=new THREE.BufferGeometry();
   for(const [name,a] of Object.entries(src.attributes)){
@@ -15,7 +15,7 @@ function toFloatGeo(src,mx){
   return g;
 }
 /* KayKit models share one small gradient atlas: keep it crisp (no bleeding between swatches) but light it like paint */
-function lambertFrom(m){const t=m.map;if(t){t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestMipmapLinearFilter;}return litMat({map:t||null,color:t?0xffffff:(m.color||0xffffff),roughness:0.78});}
+function lambertFrom(m){const t=m.map;if(t){t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestMipmapLinearFilter;}return grimMat(litMat({map:t||null,color:t?0xffffff:(m.color||0xffffff),roughness:0.82}),0.55,0.72);}
 /* bake a prop node (with all its meshes) into one geometry, scaled so its largest side is `size` and its base sits at y=0 */
 /* wall-mounted variant: scale k (KayKit units), keep the height, back side flush at z=0 so it sits on a wall face; y0 lifts it */
 function bakeMount(name,k,y0){const b=bakeProp(name,1,true);if(!b)return null;const g=b.geo;g.computeBoundingBox();const bb=g.boundingBox;g.translate(-(bb.min.x+bb.max.x)/2,0,-bb.min.z);g.scale(k,k,k);g.translate(0,y0,0);g.computeBoundingSphere();return b;}
@@ -41,17 +41,18 @@ async function loadAssets(onProgress){
   for(const c of ASSET.anim_hero.animations)ASSET.clips.hero[c.name]=c;
   for(const c of ASSET.anim_skel.animations)ASSET.clips.skel[c.name]=c;
   for(const n of ASSET.props.scene.children)ASSET.prop[n.name]=n;
+  ASSET.weap={};if(ASSET.weapons)for(const n of ASSET.weapons.scene.children)ASSET.weap[n.name]=n;
   for(const f of MODEL_FILES.slice(0,9))mergeSkinned(ASSET[f].scene);
   for(const f of MODEL_FILES.slice(0,9)){let mat=null;ASSET[f].scene.traverse(o=>{if(o.isMesh){mat=mat||charMat(o.material);o.material=mat;}});}
   assetsReady=true;
 }
 /* character material: painted look plus a rim light (backlit edge) shared by every actor through one uniform */
 const RIM={value:new THREE.Color(0x9ec5ff)};
-function rimHook(sh){sh.uniforms.uRim=(this&&this.userData&&this.userData.rim)||RIM;sh.fragmentShader='uniform vec3 uRim;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n{float rf=1.0-clamp(dot(normalize(normal),normalize(vViewPosition)),0.0,1.0);totalEmissiveRadiance+=uRim*(rf*rf*rf)*1.4;}');}
+function rimHook(sh){sh.uniforms.uRim=(this&&this.userData&&this.userData.rim)||RIM;sh.fragmentShader='uniform vec3 uRim;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+GRIM_GLSL(0.6,0.8)).replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n{float rf=1.0-clamp(dot(normalize(normal),normalize(vViewPosition)),0.0,1.0);totalEmissiveRadiance+=uRim*(rf*rf*rf)*1.4;}');}
 function charMat(m){const t=m.map;if(t){t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestMipmapLinearFilter;}
   const mat=litMat({map:t||null,color:t?0xffffff:(m.color||0xffffff),roughness:0.62,metalness:0.08});addRim(mat);return mat;}
 function addRim(mat){mat.onBeforeCompile=rimHook;mat.customProgramCacheKey=rimKey;return mat;}
-function rimKey(){return 'rim1';}
+function rimKey(){return 'rim2';}
 function cloneCharMat(src){const m=src.clone();m.userData={rim:{value:RIM.value.clone()}};m.onBeforeCompile=rimHook;m.customProgramCacheKey=rimKey;return m;}
 /* actor kinds: model file, rig (which clip set), height in world units, weapon prop for the right hand */
 const ACTOR={
@@ -100,9 +101,10 @@ function makeActor(kind,tint){
   let blade=null;
   if(hand){hand.traverse(n=>{if(blade||!n.isMesh||!n.visible)return;n.geometry.computeBoundingBox();const b=n.geometry.boundingBox;if(b.max.y-b.min.y>0.3)blade={node:n,b:new THREE.Vector3(0,Math.max(b.min.y,b.max.y*0.22),0),t:new THREE.Vector3(0,b.max.y,0)};});
     if(!blade)blade={node:hand,b:new THREE.Vector3(0,0,0),t:new THREE.Vector3(0,0.45,0)};}
-  const grp=new THREE.Group();grp.add(o);
+  const grp=new THREE.Group(),lift=new THREE.Group();grp.add(lift);lift.add(o);
+  const prop=artProportions(o,A,lift);
   const acc=[];o.traverse(n=>{if(n.isMesh&&!n.isSkinnedMesh&&n.visible)acc.push(n);});
-  const a={acc,kind,rig:A.rig,grp,obj:o,mat,mixer:new THREE.AnimationMixer(o),cur:'',act:null,lockT:0,tint:tint?new THREE.Color(tint):null,blade,hitT:9,hitS:0,hx:0,hz:0,flashT:0,flashC:new THREE.Color(1,1,1),trail:null};
+  const a={acc,kind,rig:A.rig,grp,obj:o,mat,prop,hand,handL:(()=>{let l=null;o.traverse(n=>{if(!l&&/handslot.?l/i.test(n.name))l=n;});return l;})(),mixer:new THREE.AnimationMixer(o),cur:'',act:null,lockT:0,tint:tint?new THREE.Color(tint):null,blade,hitT:9,hitS:0,hx:0,hz:0,flashT:0,flashC:new THREE.Color(1,1,1),trail:null};
   grp.userData.actor=a;return a;
 }
 function play(a,name,o={}){
@@ -116,7 +118,7 @@ function play(a,name,o={}){
 const clipDur=n=>{const c=ASSET.clips.hero[n]||ASSET.clips.skel[n];return c?c.duration:0.8;};
 /* per-frame pose on top of the clip: knockback lean away from the hit, and the hit flash */
 const _lv=new THREE.Vector3();
-function stepActor(a,dt,visible){a.lockT=Math.max(0,a.lockT-dt);if(!visible)return;a.mixer.update(dt);
+function stepActor(a,dt,visible){a.lockT=Math.max(0,a.lockT-dt);if(!visible)return;a.mixer.update(dt);if(a.prop)artApplyProportions(a.prop);
   a.hitT+=dt;const o=a.obj;
   if(a.hitT<0.6){const t=a.hitT,k=(t<0.05?t/0.05:Math.exp(-(t-0.05)*9))*a.hitS;o.rotation.x=-a.hz*k*0.42;o.rotation.z=a.hx*k*0.42;o.position.set(-a.hx*k*0.12,0,-a.hz*k*0.12);}
   else if(o.rotation.x||o.rotation.z){o.rotation.x=o.rotation.z=0;o.position.set(0,0,0);}
@@ -210,10 +212,10 @@ const GRADE_FRAG=`uniform vec3 uShadow;uniform vec3 uHigh;uniform float uSplit;u
 void mainImage(const in vec4 inputColor,const in vec2 uv,out vec4 outputColor){
   vec3 g=pow(max(inputColor.rgb,0.0),vec3(1.0/2.2));float l=dot(g,vec3(0.2126,0.7152,0.0722));
   float hw=smoothstep(0.18,0.85,l);g+=((uShadow-0.5)*(1.0-hw)+(uHigh-0.5)*hw)*uSplit*(0.35+0.65*(1.0-abs(l-0.5)*1.2));
-  g=mix(g,g*g*(3.0-2.0*g),uCon);g=uLift+g*(1.0-uLift);
+  g=pow(max(g,0.0),vec3(0.86));g=mix(g,g*g*(3.0-2.0*g),uCon);g=uLift+g*(1.0-uLift);
   float l2=dot(g,vec3(0.2126,0.7152,0.0722));g=mix(vec3(l2),g,uSat);
   outputColor=vec4(pow(clamp(g,0.0,1.0),vec3(2.2)),inputColor.a);}`;
-class GradeEffect extends Effect{constructor(){super('GradeEffect',GRADE_FRAG,{uniforms:new Map([['uShadow',new THREE.Uniform(new THREE.Color(0.38,0.47,0.62))],['uHigh',new THREE.Uniform(new THREE.Color(0.66,0.55,0.4))],['uSplit',new THREE.Uniform(0.55)],['uSat',new THREE.Uniform(1.12)],['uCon',new THREE.Uniform(0.22)],['uLift',new THREE.Uniform(0.018)]])});}}
+class GradeEffect extends Effect{constructor(){super('GradeEffect',GRADE_FRAG,{uniforms:new Map([['uShadow',new THREE.Uniform(new THREE.Color(0.38,0.47,0.62))],['uHigh',new THREE.Uniform(new THREE.Color(0.66,0.55,0.4))],['uSplit',new THREE.Uniform(0.55)],['uSat',new THREE.Uniform(0.85)],['uCon',new THREE.Uniform(0.34)],['uLift',new THREE.Uniform(-0.012)]])});}}
 /* painterly smoothing: a small 4-sector Kuwahara filter flattens texture noise into brush-like patches, blended over the image (desktop only) */
 const PAINT_FRAG=`uniform float uAmt;
 void mainImage(const in vec4 inputColor,const in vec2 uv,out vec4 outputColor){
@@ -229,17 +231,17 @@ function initFX(){
   try{
     composer=new EffectComposer(renderer,{frameBufferType:THREE.HalfFloatType});
     viewsPass=new ViewsPass();composer.addPass(viewsPass);
-    if(!MOBILE){paintPass=new EffectPass(orbitCam,new PaintEffect());composer.addPass(paintPass);}
-    bloomFx=new BloomEffect({mipmapBlur:true,luminanceThreshold:0.72,luminanceSmoothing:0.3,intensity:1.15,radius:0.72});
-    toneFx=new ToneMappingEffect({mode:ToneMappingMode.ACES_FILMIC});
+    bloomFx=new BloomEffect({mipmapBlur:true,luminanceThreshold:0.62,luminanceSmoothing:0.35,intensity:1.35,radius:0.78});
+    toneFx=new ToneMappingEffect({mode:ToneMappingMode.AGX!=null?ToneMappingMode.AGX:ToneMappingMode.ACES_FILMIC});
     gradeFx=new GradeEffect();
-    vigFx=new VignetteEffect({offset:0.26,darkness:0.66});
-    fxPass=new EffectPass(orbitCam,bloomFx,toneFx,gradeFx,vigFx);composer.addPass(fxPass);
-    const grain=new NoiseEffect({blendFunction:BlendFunction.OVERLAY,premultiply:false});grain.blendMode.opacity.value=MOBILE?0.04:0.07;
+    vigFx=new VignetteEffect({offset:0.18,darkness:0.82});
+    const ca=MOBILE?null:new ChromaticAberrationEffect({offset:new THREE.Vector2(0.0009,0.0006),radialModulation:true,modulationOffset:0.35});
+    fxPass=ca?new EffectPass(orbitCam,bloomFx,toneFx,gradeFx,vigFx,ca):new EffectPass(orbitCam,bloomFx,toneFx,gradeFx,vigFx);composer.addPass(fxPass);
+    const grain=new NoiseEffect({blendFunction:BlendFunction.OVERLAY,premultiply:false});grain.blendMode.opacity.value=MOBILE?0.05:0.11;
     aaPass=new EffectPass(orbitCam,new SMAAEffect({preset:MOBILE?SMAAPreset.LOW:SMAAPreset.HIGH}),grain);composer.addPass(aaPass);
   }catch(e){console.warn('Effects unavailable',e);composer=null;}
 }
-function setGrade(L){if(!gradeFx)return;const u=gradeFx.uniforms;u.get('uShadow').value.set(L.gShadow||'#5f7aa0');u.get('uHigh').value.set(L.gHigh||'#a88c66');u.get('uSplit').value=L.gSplit!=null?L.gSplit:0.55;u.get('uSat').value=L.gSat||1.12;}
+function setGrade(L){if(!gradeFx)return;const u=gradeFx.uniforms;u.get('uShadow').value.set(L.gShadow||'#5f7aa0');u.get('uHigh').value.set(L.gHigh||'#a88c66');u.get('uSplit').value=L.gSplit!=null?L.gSplit:0.55;u.get('uSat').value=L.gSat||0.85;}
 const CLIP=[new THREE.Plane(),new THREE.Plane()],_cx=new THREE.Vector3();
 function drawViews(t,vs){
   const W=t?t.width:lowW,H=t?t.height:lowH;

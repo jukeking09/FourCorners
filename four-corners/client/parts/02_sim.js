@@ -24,7 +24,7 @@ gl.addEventListener('pointerdown',e=>{
 });
 addEventListener('pointerup',e=>{if(e.button!==2){dragging=false;mouseDown=false;}});
 addEventListener('mousemove',e=>{if(locked||dragging){const k=SET.sens;mouseTurn+=(e.movementX||0)*(locked?0.0026:0.006)*k;mousePitch+=(e.movementY||0)*(locked?0.0022:0.004)*k;}});
-document.addEventListener('pointerlockchange',()=>{const was=locked;locked=document.pointerLockElement===gl;if(was&&!locked&&gameActive()&&ov.style.display!=='flex'&&!G.paused)openPause();});
+document.addEventListener('pointerlockchange',()=>{const was=locked;locked=document.pointerLockElement===gl;if(was&&!locked&&gameActive()&&ov.style.display!=='flex'&&!G.paused&&!(typeof bagOpen==='function'&&bagOpen()))openPause();});
 gl.addEventListener('contextmenu',e=>e.preventDefault());
 const pads={p1:null,p2:null},prevPad={};
 function pollPads(){
@@ -36,13 +36,15 @@ function pollPads(){
     const slot=order[i],b=n=>!!(g.buttons[n]&&g.buttons[n].pressed),dash=b(0)||b(5);
     if(dash&&!prevPad[g.index])pressed.add('Pad_'+slot);
     prevPad[g.index]=dash;
-    pads[slot]={lx:g.axes[0]||0,ly:g.axes[1]||0,rx:g.axes[2]||0,up:b(12),down:b(13),left:b(14),right:b(15),atk:b(2)||b(7)||b(1)};
+    const edge=(n,name)=>{const id=g.index+'_'+n;if(b(n)&&!prevPad[id])pressed.add(name+'_'+slot);prevPad[id]=b(n);};
+    edge(3,'PadSk1');edge(4,'PadSk2');edge(1,'PadPot1');edge(11,'PadPot2');edge(8,'PadBag');edge(6,'PadPot2');
+    pads[slot]={lx:g.axes[0]||0,ly:g.axes[1]||0,rx:g.axes[2]||0,up:b(12),down:b(13),left:b(14),right:b(15),atk:b(2)||b(7)};
   });
 }
 function humanInput(h,dt){
   const K=SET.keys,solo=G.heroes.filter(x=>x.human&&x.local).length===1,p1=h.ctrl==='p1',k=c=>keys.has(c);
-  let f=0,s=0,turn=0,dash=false,atk=false;
-  const read=(m,mouse)=>{if(k(m.fwd))f++;if(k(m.back))f--;
+  let f=0,s=0,turn=0,dash=false,atk=false,sk1=false,sk2=false,pot1=false,pot2=false,bag=false;
+  const read=(m,mouse)=>{if(k(m.fwd))f++;if(k(m.back))f--;if(pressed.has(m.sk1))sk1=true;if(pressed.has(m.sk2))sk2=true;if(pressed.has(m.pot1))pot1=true;if(pressed.has(m.pot2))pot2=true;if(pressed.has(m.bag)||(m.bag2&&pressed.has(m.bag2)))bag=true;
     if(mouse){if(k(m.left))s--;if(k(m.right))s++;if(k(m.sl))turn--;if(k(m.sr))turn++;}
     else{if(k(m.left))turn--;if(k(m.right))turn++;if(k(m.sl))s--;if(k(m.sr))s++;}
     if(pressed.has(m.dash))dash=true;if(k(m.atk))atk=true;};
@@ -52,12 +54,14 @@ function humanInput(h,dt){
   const p=pads[h.ctrl];
   if(p){if(Math.abs(p.ly)>0.25)f=-p.ly;if(Math.abs(p.lx)>0.25)s=p.lx;if(Math.abs(p.rx)>0.2)turn=p.rx;if(p.up)f=1;if(p.down)f=-1;if(p.left)turn=-1;if(p.right)turn=1;if(p.atk)atk=true;}
   if(pressed.has('Pad_'+h.ctrl))dash=true;
-  if(p1){const t=touchInput(h);if(t){if(t.stick){f=t.f;s=t.s;}if(t.atk)atk=true;if(t.dash)dash=true;if(t.turn)h.heading+=t.turn;if(t.pitch)h.pitch=clamp((h.pitch||0)+t.pitch,-0.45,0.6);}}
+  if(pressed.has('PadSk1_'+h.ctrl))sk1=true;if(pressed.has('PadSk2_'+h.ctrl))sk2=true;if(pressed.has('PadPot1_'+h.ctrl))pot1=true;if(pressed.has('PadPot2_'+h.ctrl))pot2=true;if(pressed.has('PadBag_'+h.ctrl))bag=true;
+  if(p1){const t=touchInput(h);if(t){if(t.stick){f=t.f;s=t.s;}if(t.atk)atk=true;if(t.dash)dash=true;if(t.turn)h.heading+=t.turn;if(t.pitch)h.pitch=clamp((h.pitch||0)+t.pitch,-0.45,0.6);if(t.sk1)sk1=true;if(t.sk2)sk2=true;if(t.pot1)pot1=true;if(t.pot2)pot2=true;if(t.bag)bag=true;}}
+  if(bag)toggleBag(h);
   f=clamp(f,-1,1);s=clamp(s,-1,1);turn=clamp(turn,-1,1);
   h.heading+=turn*2.7*dt;
   const c=Math.cos(h.heading),sn=Math.sin(h.heading),mx=c*f-sn*s,my=sn*f+c*s;
   if(Math.hypot(mx,my)<0.1){h.fx=c;h.fy=sn;}
-  return {mx,my,dash,atk};
+  return {mx,my,dash,atk,sk1,sk2,pot1,pot2};
 }
 
 /* ---------- effects ---------- */
@@ -71,7 +75,7 @@ function updateTexts(dt){
   G.texts=G.texts.filter(t=>t.t<t.life);
   if(G.banner){G.banner.t+=dt;if(G.banner.t>2.8)G.banner=null;}
   for(const n of G.nums)n.t+=dt;G.nums=G.nums.filter(n=>n.t<0.75);
-  updateSwings(dt);updateZones(dt);
+  updateSwings(dt);updateZones(dt);updateCasts(dt);
   if(G.phase==='shop')updateShop(dt);
   for(const b of G.booms)b.t+=dt;G.booms=G.booms.filter(b=>b.t<0.35);
   for(const k of G.keyFx)k.t+=dt;G.keyFx=G.keyFx.filter(k=>k.t<1);
@@ -88,7 +92,7 @@ function heroPhysics(h,dt,inp){
   if(l>1){mx/=l;my/=l;}
   let ux=h.fx,uy=h.fy;
   if(l>0.1){ux=mx/l;uy=my/l;h.fx=ux;h.fy=uy;h.moveA=Math.atan2(uy,ux);}
-  const slow=h.swing&&h.swing.t<h.swing.dur?0.72:1;
+  const slow=(h.swing&&h.swing.t<h.swing.dur?0.72:1)*(h.frozen>0?0.4:1);
   h.bumped=moveEntity(h,mx*s.speed*slow*dt,my*s.speed*slow*dt);
   if(inp.dash&&h.dashCdT<=0){
     const type=CLASSES[h.cls].dash;h.dashCdT=s.dashCd;fx(h.x,h.y,h.color,6,0.6);sfx(type==='blink'?'blink':'dash',audFor(h));
@@ -180,12 +184,14 @@ function chargeHits(h){
 }
 function canHurt(e){if(G.phase!=='race')return true;const qs=G.QS[e.q];return !!(qs&&qs.locked&&qs.locked.id===e.room);}
 function knock(t,a,f){if(t.type&&advGuest()){advKnockNote(t,a,f);return;}if(t.type&&t.type!=='boss'&&!t.leap&&canHurt(t)){const k=t.mini?0.15:(t.type==='elite'||t.type==='guard'?0.45:1);t.kx=Math.cos(a)*f*k;t.ky=Math.sin(a)*f*k;}}
-function spawnProj(h,type,ang,s,remote,x,y){
+function spawnProj(h,type,ang,s,remote,x,y,base){
   const sp=s.projSpeed;
-  G.projs.push({x,y,vx:Math.cos(ang)*sp,vy:Math.sin(ang)*sp,r:type==='orb'?5:3,base:s.dmg,s,team:'h',owner:h.id,q:h.q,life:s.range/sp*1.15,pierce:s.pierce,hit:null,kind:type,col:h.color,remote,aoe:type==='orb'?s.aoe:0,a:ang,rolled:0});
+  const p={x,y,vx:Math.cos(ang)*sp,vy:Math.sin(ang)*sp,r:type==='orb'?5:3,base:base!=null?base:s.dmg,s,team:'h',owner:h.id,q:h.q,life:s.range/sp*1.15,pierce:s.pierce,hit:null,kind:type,col:h.color,remote,aoe:type==='orb'?s.aoe:0,a:ang,rolled:0};
+  G.projs.push(p);return p;
 }
 function applyHit(src,s,t,base){
   const crit=R()<s.crit;let d=base*(crit?s.critMult:1);
+  if(src.local&&src.maxMana&&CLASSES[src.cls].atk==='melee'&&!t.dead)src.mana=Math.min(src.maxMana,(src.mana||0)+1.5);
   if(src.local&&src.hp<src.maxHpNow*0.5)d*=1+(s.lowHpDmg||0);
   if(t.type==='boss'||t.type==='elite'||t.mini)d*=1+(s.bossDmg||0);
   else if(!t.type&&G.phase==='duel'&&G.duel)d*=1+Math.max(0,G.duel.t-15)*0.08;/* sudden death: duels hurt more the longer they last */
@@ -198,12 +204,12 @@ function explode(p){
   if(p.exploded)return;p.exploded=true;
   G.booms.push({x:p.x,y:p.y,r:p.aoe,t:0,col:p.col});
   const src=G.heroes[p.owner];sfx('boom',audFor(src)*0.8);
-  for(const t of heroTargets(src)){if(t.dead||(p.hit&&p.hit.includes(t)))continue;if(Math.hypot(t.x-p.x,t.y-p.y)<p.aoe+t.r){applyHit(src,p.s,t,p.base*0.7);knock(t,Math.atan2(t.y-p.y,t.x-p.x),150);}}
+  for(const t of heroTargets(src)){if(t.dead||(p.hit&&p.hit.includes(t)))continue;if(p.remote&&(t.type||!t.local))continue;if(Math.hypot(t.x-p.x,t.y-p.y)<p.aoe+t.r){applyHit(src,p.s,t,p.base*(p.aoeMul||0.7));knock(t,Math.atan2(t.y-p.y,t.x-p.x),150);}}
 }
 function hurtHero(h,dmg,iframes){
   if(G.phase==='adv'&&!h.local){advRemoteHurt(h,dmg,iframes);return;}
   if(h.dead||h.finished||h.invuln>0||h.cine)return;
-  const d=dmg*(1-h.stats.armor)*(h.shadowT>0?0.5:1);h.hp-=d;h.hurtEvt=(h.hurtEvt||0)+1;h.invuln=iframes;h.flash=0.12;h.shake=0.22;fx(h.x,h.y,'#ff5d5d',4,0.8);num(h.x,h.y,d,'#ff5d5d',h.q,false);sfx('hurt',audFor(h));if(h.human&&h.local){hitStop(0.06);if(TOUCH&&navigator.vibrate)try{navigator.vibrate(25);}catch(_){}}
+  const d=dmg*(1-h.stats.armor)*(h.shadowT>0?0.5:1)*(h.ward>0?0.5:1);h.hp-=d;h.hurtEvt=(h.hurtEvt||0)+1;h.invuln=iframes;h.flash=0.12;h.shake=0.22;fx(h.x,h.y,'#ff5d5d',4,0.8);num(h.x,h.y,d,'#ff5d5d',h.q,false);sfx('hurt',audFor(h));if(h.human&&h.local){hitStop(0.06);if(TOUCH&&navigator.vibrate)try{navigator.vibrate(25);}catch(_){}}
   if(h.hp<=0)downOrRevive(h);
 }
 function drainHero(h,amt){if(h.dead)return;h.hp-=amt;if(h.hp<=0)downOrRevive(h);}
@@ -216,6 +222,9 @@ function downOrRevive(h){
   else if(G.phase==='adv')advHeroDown(h);
 }
 function damageEnemy(e,d,h,crit){
+  if(G.phase==='adv'&&(e.type==='boss'||e.mini)){
+    if(roomId(h.x,h.y)!==e.room){const now=G.raceTime;if(h.local&&(!e.immT||now-e.immT>1)){e.immT=now;addText(e.x,e.y-e.r-8,'Enter the arena to fight','#9aa6bd',0.9);}return;}
+    if(e.shielded>0){const now=G.raceTime;if(h.local&&(!e.immT||now-e.immT>0.6)){e.immT=now;addText(e.x,e.y-e.r-8,'Shielded','#9be7ff',0.6);}return;}}
   if(advGuest()){advGuestHit(e,d,h,crit);return;}
   if(!canHurt(e)){{const now=G.raceTime;if(!e.immT||now-e.immT>1){e.immT=now;addText(e.x,e.y-e.r-8,'Enter the room','#9aa6bd',0.8);}return;}}
   if(e.type==='guard'&&!(e.tele>0)&&!(e.daze>0)&&Math.abs(angDiff(e.face,Math.atan2(h.y-e.y,h.x-e.x)))<1.1){
@@ -254,9 +263,12 @@ function dropLoot(e,h){
     G.pickups.push({kind:'item',item:it.id,...sc(),q:e.q,t:Infinity,taken:false});
     G.pickups.push({kind:'gold',gold:Math.round(12*(1+0.1*(f-1))),...sc(),q:e.q,t:Infinity,taken:false});
     G.pickups.push({kind:'heal',heal:30,...sc(),q:e.q,t:20,taken:false});
+    G.pickups.push({kind:'potion',...sc(),q:e.q,t:Infinity,taken:false},{kind:'mana',...sc(),q:e.q,t:Infinity,taken:false});
     return;
   }
   if(R()<(adds?0.08:0.16))G.pickups.push({kind:'heal',heal:18,x:e.x,y:e.y,q:e.q,t:14,taken:false});
+  if(!adds&&R()<(e.type==='elite'?0.2:0.035))G.pickups.push({kind:'potion',...sc(),q:e.q,t:40,taken:false});
+  if(!adds&&R()<(e.type==='elite'?0.2:0.045))G.pickups.push({kind:'mana',...sc(),q:e.q,t:40,taken:false});
   const g=GOLD_DROP[e.type]||1;
   if(!adds&&R()<(g>1?0.8:0.5))G.pickups.push({kind:'gold',gold:Math.max(1,Math.round(g*(1+0.1*(f-1))*rand(0.8,1.3))),...sc(),q:e.q,t:30,taken:false});
   const ic=adds?0:(e.type==='elite'||e.type==='guard'||e.type==='summoner'?0.05:0.008);
@@ -271,6 +283,8 @@ function takePickup(h,p){
   p.taken=true;
   if(p.kind==='gold'){h.gold+=p.gold;fx(p.x,p.y,'#ffd166',5,0.7);sfx('coin',audFor(h));addText(h.x,h.y-12,'+'+p.gold+' gold','#ffd166',0.9);}
   else if(p.kind==='item'){const a=ITEM_BY_ID[p.item];if(a){giveArtifact(h,a);addText(h.x,h.y-16,a.name,RARITY[a.rarity].c,2.4);sfx('chest',audFor(h));fx(p.x,p.y,RARITY[a.rarity].c,16,1.2);}}
+  else if(p.kind==='potion'){if(h.potions<POT_MAX){h.potions++;addText(h.x,h.y-12,'+1 health potion','#ff8fab',1);}else{const amt=Math.min(25,h.maxHpNow-h.hp);h.hp+=amt;addText(h.x,h.y-12,'+'+Math.round(amt)+' HP','#80ed99');}sfx('pick',audFor(h)*0.7);fx(p.x,p.y,'#ff4d6d',8,0.9);}
+  else if(p.kind==='mana'){if(h.manaPots<POT_MAX){h.manaPots++;addText(h.x,h.y-12,'+1 mana potion','#7fb8ff',1);}else{h.mana=Math.min(h.maxMana,h.mana+30);addText(h.x,h.y-12,'+30 mana','#7fb8ff');}sfx('pick',audFor(h)*0.7);fx(p.x,p.y,'#3a86ff',8,0.9);}
   else{fx(p.x,p.y,'#80ed99',10,1);sfx('heal',audFor(h));const amt=Math.min(p.heal,h.maxHpNow-h.hp);h.hp+=amt;addText(h.x,h.y-12,'+'+Math.round(amt)+' HP','#80ed99');}
 }
 function finishHero(h){
@@ -305,7 +319,7 @@ function updateProjs(dt){
       const h=G.heroes[p.q];
       if(h&&h.local&&!h.dead&&!h.finished&&h.invuln<=0&&Math.hypot(h.x-p.x,h.y-p.y)<h.r+p.r-1){hurtHero(h,p.dmg,0.25);dead=true;}
     }
-    if(dead){if(p.kind==='orb')explode(p);}else out.push(p);
+    if(dead){if(p.aoe>0&&(p.kind==='orb'||p.kind==='fireball'))explode(p);}else out.push(p);
   }
   G.projs=out;
 }
@@ -340,10 +354,10 @@ const bossHp=f=>900*Math.pow(1.47,f-1);
 const tierHp=(t,boss)=>1+(boss?0.025:0.05)*t,tierDmg=t=>1+0.03*t;
 function makeEnemy(type,x,y,q){
   const d=ETYPES[type],f=G.floor,adv=!!G.adv&&G.phase!=='duel',mul=adv?advMul(f):floorMul(f),fl=adv?(Math.max(1,f)-1)%FLOORS.length:clamp(f-1,0,FLOORS.length-1);
-  const hp=type==='boss'?(adv?bossHp(Math.min(f,7))*Math.pow(1.25,Math.max(0,f-7))*ADV_BOSS_K:bossHp(f)):d.hp*1.6*mul*(adv&&d.mini?ADV_MINI_K:1);
+  const pvpK=adv&&G.adv&&G.adv.kind==='pvp'?0.45:1,hp=type==='boss'?(adv?bossHp(Math.min(f,7))*Math.pow(1.25,Math.max(0,f-7))*ADV_BOSS_K*pvpK:bossHp(f)):d.hp*1.6*mul*(adv?(d.mini?ADV_MINI_K*(pvpK<1?0.6:1):ADV_MOB_K):1);
   let model=d.model,scale=d.scale,tint=d.tint;
   if(type==='boss'){model=BOSS_MODELS[fl][0];scale=+(BOSS_MODELS[fl][1]/0.72).toFixed(2);tint=fl>2?FLOORS[fl].bossCol:null;}
-  return {type,x,y,hx:x,hy:y,r:d.r,hp,maxHp:hp,speed:d.speed*(1+0.03*Math.min(f-1,9)),cdmg:d.cdmg*(1+0.18*(f-1))*(adv?1.25:1),bdmg:7*(1+0.25*(f-1))*(adv?1.25:1),col:type==='boss'?FLOORS[fl].bossCol:d.col,q,room:roomId(x,y),dead:false,active:false,
+  return {type,x,y,hx:x,hy:y,r:d.r,hp,maxHp:hp,speed:d.speed*(1+0.03*Math.min(f-1,9)),cdmg:d.cdmg*(1+0.18*(f-1))*(adv?1.25:1),bdmg:7*(1+0.25*(f-1))*(adv?(type==='boss'?1.75+0.1*Math.min(f,4):d.mini?1.6:1.25):1),col:type==='boss'?FLOORS[fl].bossCol:d.col,q,room:roomId(x,y),dead:false,active:false,
     fireT:rand(0.6,1.6),patT:1.2,pat:-1,pi:-1,hitFlash:0,strafe:R()<0.5?1:-1,minionOf:null,kx:0,ky:0,thornT:0,yaw:0,rush:0,burst:null,
     model,scale,tint,mini:!!d.mini,hurtEvt:0,atkEvt:0,atkKind:'',blockEvt:0,face:0,cd:rand(0.6,1.6),air:0,leap:null,spin:0,daze:0,tier:0,teleKind:'',teleR:0,teleArc:0};
 }
@@ -373,12 +387,14 @@ function updateZones(dt){
     z.t+=dt;
     if(z.done)continue;
     if(z.t>=z.dur){z.done=true;const h=G.heroes[z.q];
-      if(G.phase==='adv'){for(const o of G.heroes)if(o.local&&!o.dead&&Math.hypot(o.x-z.x,o.y-z.y)<z.r+o.r-1)hurtHero(o,z.dmg,0.3);}
-      else if(h&&h.local&&!h.dead&&!h.finished&&G.phase==='race'&&Math.hypot(h.x-z.x,h.y-z.y)<z.r+h.r-1)hurtHero(h,z.dmg,0.3);
+      if(G.phase==='adv'){for(const o of G.heroes)if(o.local&&!o.dead&&z.dmg>0&&zoneHits(z,o))hurtHero(o,z.dmg,0.3);}
+      else if(h&&h.local&&!h.dead&&!h.finished&&G.phase==='race'&&zoneHits(z,h))hurtHero(h,z.dmg,0.3);
       G.booms.push({x:z.x,y:z.y,r:z.r,t:0,col:z.col});sfx('boom',audFor(h||z)*0.45);continue;}
     if(ZONE_FALLBACK_FX){z.fxT-=dt;if(z.fxT<=0){z.fxT=0.22;const n=Math.max(6,Math.round(z.r/4));for(let i=0;i<n;i++){const a=i/n*Math.PI*2+z.t;fx(z.x+Math.cos(a)*z.r,z.y+Math.sin(a)*z.r,z.col,1,0.15);}}}
   }
-  G.zones=G.zones.filter(z=>z.t<z.dur+0.3);
+  for(const z of G.zones){if(!z.done||!z.linger||z.t>z.dur+z.linger)continue;z.tk=(z.tk||0)-dt;if(z.tk>0)continue;z.tk=0.5;
+    for(const o of G.heroes){if(!o.local||o.dead)continue;if(G.phase!=='adv'&&z.q!==o.q)continue;if(zoneHits(z,o))hurtHero(o,(z.dmg||(z.e?z.e.bdmg:8))*0.35,0.1);}}
+  G.zones=G.zones.filter(z=>z.t<z.dur+0.3+(z.linger||0));
 }
 /* pick a landing spot near (x,y) that the body fits in */
 function freeSpot(e,x,y){
@@ -549,7 +565,7 @@ const AI={
   },
 };
 function calmDown(e){
-  e.tele=0;e.teleObj=null;e.rush=0;e.spin=0;e.burst=null;e.warn=false;e.fuse=0;
+  e.tele=0;e.teleObj=null;e.rush=0;e.spin=0;e.burst=null;e.warn=false;e.fuse=0;if(e.mv){e.mv=null;e.moveK='';e.restT=1;}
   if(e.leap){e.x=e.leap.x1;e.y=e.leap.y1;e.leap=null;e.air=0;}e.leapTo=null;
 }
 function updateEnemies(dt){
@@ -570,7 +586,9 @@ function updateEnemies(dt){
     act[adv?0:e.q].push(e);
     /* safety net: a monster shoved out of its room drifts back instead of holding the doors shut */
     if(!adv&&roomId(e.x,e.y)!==e.room&&!e.leap){e.outT=(e.outT||0)+dt;if(e.outT>2.5){e.x=e.hx;e.y=e.hy;e.outT=0;calmDown(e);}}else e.outT=0;
-    if(e.leap)leapStep(e,h,dt);
+    if(e.frozen>0){e.frozen-=dt;e.tele=Math.max(0,(e.tele||0));if(!(e.type==='boss'||e.mini))continue;}
+    if((e.type==='boss'||e.mini)&&useKits())bossAct(e,h,dt,d,ux,uy,spawned);
+    else if(e.leap)leapStep(e,h,dt);
     else if(e.rush>0&&e.type!=='boss'&&!e.mini)rushStep(e,h,dt);
     else if(e.type==='boss'||e.mini){if(e.rush>0)rushStep(e,h,dt);else patAct(e,h,dt,d,ux,uy,spawned);}
     else if(e.leapTo&&!(e.tele>0))beginLeap(e);
@@ -789,12 +807,11 @@ function updateRace(dt){
     heroPhysics(h,dt,inp);
     if(h.finished){h.invuln=1;continue;}
     heroTimers(h,dt,byQ[h.q]);
+    heroActions(h,dt,inp);
     if(inp.atk)tryAttack(h,byQ[h.q]);
     for(const p of G.pickups){if(p.taken||p.q!==h.q)continue;const pd=Math.hypot(p.x-h.x,p.y-h.y);
       if(!p.big&&p.kind!=='heal'&&pd<42&&pd>1){const m=Math.min(pd,170*dt);p.x+=(h.x-p.x)/pd*m;p.y+=(h.y-p.y)/pd*m;}
       if(pd<h.r+(p.big?10:7)){if(p.big&&h.hp>=h.maxHpNow)continue;takePickup(h,p);}}
-    h.potT=Math.max(0,(h.potT||0)-dt);
-    if(h.potions>0&&h.potT<=0&&h.hp<h.maxHpNow*0.35){h.potions--;h.potT=2.5;const amt=Math.min(h.maxHpNow*0.5,h.maxHpNow-h.hp);h.hp+=amt;h.potEvt=(h.potEvt||0)+1;addText(h.x,h.y-16,'Potion +'+Math.round(amt)+' HP','#ff8fab',1.4);sfx('heal',audFor(h));fx(h.x,h.y,'#ff8fab',14,1.1);}
     for(const c of h.chests){if(c.opened)continue;if(Math.hypot(c.x-h.x,c.y-h.y)<h.r+10){
       if(!roomClear(c)){if(!c.warnT||G.raceTime-c.warnT>1.5){c.warnT=G.raceTime;addText(c.x,c.y-14,'Clear the room first','#ffca3a',1.2);}continue;}
       c.opened=true;sfx('chest',audFor(h));const a=rollItem(c.tier===1?[0.35,0.55,0.10]:[0.8,0.2,0],h.cls,0.55);giveArtifact(h,a);addText(c.x,c.y-14,a.name,RARITY[a.rarity].c,2.4);}}
@@ -831,7 +848,7 @@ function updateDuel(dt){
     const inp=h.human&&!autopilot?humanInput(h,dt):botFight(h,dt,o.dead?[]:[o],p=>p.team==='h'&&p.owner!==h.id,D.ring);
     heroPhysics(h,dt,inp);
     const tg=o.dead?[]:[o];
-    heroTimers(h,dt,tg);
+    heroTimers(h,dt,tg);heroActions(h,dt,inp);
     if(inp.atk)tryAttack(h,tg);
     if(D.ring&&Math.hypot(h.x-W/2,h.y-W/2)>D.ring)drainHero(h,(10+h.maxHpNow*0.05)*dt);
   }

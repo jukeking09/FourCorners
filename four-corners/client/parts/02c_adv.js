@@ -1,5 +1,5 @@
 /* ---------- Adventure: one big shared floor for co-op and PvP (endless co-op, PvP to a score) ---------- */
-const ADV_GW=10,ADV_PVP_TARGET=250,ADV_PVP_FLOORS=5,ADV_PVP_DMG=0.5,ADV_BOSS_K=2.2,ADV_MINI_K=1.5,ADV_REVIVE=3,ADV_EXIT_CD=10;
+const ADV_GW=10,ADV_PVP_TARGET=250,ADV_PVP_FLOORS=5,ADV_PVP_DMG=0.5,ADV_BOSS_K=8.5,ADV_MINI_K=4.2,ADV_MOB_K=1.3,ADV_REVIVE=3,ADV_EXIT_CD=10;
 const ADV_PTS={coop:{kill:10,elite:25,mini:100,boss:300,floor:200},pvp:{kill:1,elite:3,mini:10,boss:25,player:15}};
 /* endless scaling: the race curve up to floor 5, then a steady 22% a floor */
 const advMul=f=>floorMul(Math.min(f,5))*Math.pow(1.22,Math.max(0,f-5));
@@ -152,34 +152,42 @@ function startAdventure(kind,roster){
 }
 function advBuildFloor(seed,floor){
   const A=G.adv;G.floor=floor;G.seed=seed;
-  const L=genAdventure(seed,floor);G.layout=L;
+  const L=genLabyrinth(seed,floor);G.layout=L;
   setMapSize(L.N,L.GW,L.cellmap);grid.set(L.g);fieldCache.clear();
   actorShim();
-  Object.assign(G,{zones:[],shop:null,minions:[],enemies:[],projs:[],pickups:[],chests:[],runes:[],texts:[],nums:[],swings:[],booms:[],keyFx:[],banner:null,QS:[],duel:null,outro:null,paused:false,hitStop:0});G.fx.length=0;
-  Object.assign(A,{t:0,minisTotal:L.minis.length,minisLeft:L.minis.length,gateOpen:false,bossDown:false,exit:null,exitCd:-1,nextT:-1,endT:-1,eMap:new Map(),eSeq:0,seen:new Uint8Array(L.N*L.N),seenT:0,seenDirty:true,mmSig:'',over:false,bossItems:false,evSeq:A.evSeq||0,ev:[]});
+  Object.assign(G,{casts:[],hz:[],zones:[],shop:null,minions:[],enemies:[],projs:[],pickups:[],chests:[],runes:[],texts:[],nums:[],swings:[],booms:[],keyFx:[],banner:null,QS:[],duel:null,outro:null,paused:false,hitStop:0});G.fx.length=0;
+  Object.assign(A,{t:0,minisTotal:L.minis.length,minisLeft:L.minis.length,gateOpen:true,bossDown:false,exit:null,exitCd:-1,nextT:-1,endT:-1,eMap:new Map(),eSeq:0,seen:new Uint8Array(L.N*L.N),known:new Uint8Array(L.N*L.N),seenT:0,seenDirty:true,mmSig:'',over:false,bossItems:false,evSeq:A.evSeq||0,ev:[],
+    stairs:{x:L.stairs.x,y:L.stairs.y,room:L.stairs.room,open:false},bossFound:false,revealed:false,wSeq:1000,claims:[],wTaken:new Set(),arenas:L.arenas.map(a=>({room:a.room,kind:a.kind,doors:a.doors,gates:a.gates||[],sealed:false,sealT:-1,e:null}))});
   const add=(e,id)=>{e.id=id;A.eMap.set(id,e);G.enemies.push(e);return e;};
   L.enemies.forEach((s,i)=>add(makeEnemy(s.type,s.x,s.y,-1),i));
   let id=L.enemies.length;
   A.minis=L.minis.map(m=>{const e=add(makeEnemy(m.type,m.x,m.y,-1),id++);e.name=m.type[0].toUpperCase()+m.type.slice(1)+' Champion';return e;});
-  A.boss=add(makeEnemy('boss',L.boss.x,L.boss.y,-1),id++);A.eSeq=id;A.layoutN=id;
+  A.boss=add(makeEnemy('boss',L.boss.x,L.boss.y,-1),id++);A.eSeq=id;A.layoutN=id;A.boss.name=FL().boss;
+  for(const ar of A.arenas)ar.e=ar.kind==='boss'?A.boss:A.minis.find(m=>m.room===ar.room)||null;
+  for(const e of [A.boss,...A.minis])bossSetup(e);
+  /* weapons lying in the side rooms: the same on every client, claimed by whoever reaches them first */
+  const cls=G.heroes.map(h=>h.cls);
+  L.racks.forEach((rk,i)=>{const rr=mulberry32(rk.seed),w=rollWeapon(cls[Math.floor(rr()*cls.length)],floor,rk.rar>0.75?0.5:0.15,rr);G.pickups.push({kind:'weapon',id:i+1,w,key:w.key,rarity:w.rarity,x:rk.x,y:rk.y,q:-1,shared:true,t:Infinity,taken:false,rack:true});});
   for(const c of L.chests)G.chests.push({x:c.x,y:c.y,tier:c.tier,q:-1,room:roomId(c.x,c.y),opened:false,warnT:0,rot:c.rot});
   for(const fo of L.fountains)G.pickups.push({kind:'heal',x:fo.x,y:fo.y,q:-1,heal:40,t:Infinity,taken:false,big:true,used:0});
   /* spawn spots: each hero in a different camp, picked from the seed so every client agrees */
   const pr=mulberry32((seed^0x5bd1e995)>>>0),camps=shuffle(L.camps.slice(),pr);
   for(const h of G.heroes){
     const u=L.units[camps[h.id%camps.length]],a=pr()*6.28,sx=u.x+Math.cos(a)*14,sy=u.y+Math.sin(a)*14;
-    Object.assign(h,{x:sx,y:sy,sx,sy,nx:sx,ny:sy,dead:false,downed:false,reviveT:0,finished:false,place:-1,finishTime:0,dashT:0,dashCdT:0,invuln:0,atkT:0,echoT:0,shadowT:0,swingT:0,respawnT:0,jitterT:0,stuckT:0,flash:0,shake:0,cine:null,netCine:false,bossSeen:false,chests:[],rune:null,shots:[],seenSeq:-1,netProg:0,swing:null,potT:0,route:[],ri:0,goal:null,boss:A.boss,keys:0});
-    h.heading=h.camYaw=h.moveA=Math.atan2(L.boss.y-sy,L.boss.x-sx);
-    h.maxHpNow=h.stats.maxHp;h.hp=h.maxHpNow;h.phoenixLeft=h.stats.phoenix;
+    Object.assign(h,{x:sx,y:sy,sx,sy,nx:sx,ny:sy,dead:false,downed:false,reviveT:0,finished:false,place:-1,finishTime:0,dashT:0,dashCdT:0,invuln:0,atkT:0,echoT:0,shadowT:0,swingT:0,respawnT:0,jitterT:0,stuckT:0,flash:0,shake:0,cine:null,netCine:false,bossSeen:false,chests:[],rune:null,shots:[],seenSeq:-1,netProg:0,swing:null,potT:0,route:[],ri:0,goal:null,boss:A.boss,keys:0,ward:0,frozen:0,skCd:[0,0],explT:0,bossGo:false,waitT:0});
+    {let best=0,bd=-1;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){let d=0;for(let s2=6;s2<200;s2+=6){if(solidAt(sx+dx*s2,sy+dy*s2))break;d=s2;}if(d>bd){bd=d;best=Math.atan2(dy,dx);}}h.heading=h.camYaw=h.moveA=best;}
+    h.maxHpNow=h.stats.maxHp;h.hp=h.maxHpNow;h.phoenixLeft=h.stats.phoenix;h.mana=h.maxMana;
   }
-  G.doorTiles=[];for(const e of L.edges)if(e.gate)for(const [x,y] of e.tiles)G.doorTiles.push({t:y*N+x,orient:e.orient,gate:true,q:-1,a:1});
-  advApplyGate();
+  G.doorTiles=[];for(const e of L.edges)if(e.gate||e.stairs||e.mini)for(const [x,y] of e.tiles)G.doorTiles.push({t:y*N+x,orient:e.orient,gate:true,stairs:!!e.stairs,q:-1,a:0});
+  advArenaDoors();
   renderMap('adv');build3D('adv');vstate.clear();
   Object.assign(G,{phase:'adv',raceTime:0,finished:0,endT:-1,intro:SET.skipCine?null:{kind:'adv',t:0,dur:3},countdown:SET.skipCine?2:1.5,goT:0});
   closeOv();
 }
-function advApplyGate(){const A=G.adv;for(const d of G.doorTiles)if(d.gate)grid[d.t]=A.gateOpen?0:2;fieldCache.clear();}
-function advOpenGate(){const A=G.adv;if(A.gateOpen)return;A.gateOpen=true;advApplyGate();banner('The boss gate opens','#ffd166');sfx('gate',audAll());}
+function advApplyGate(){advArenaDoors();}
+function advOpenGate(){const A=G.adv;A.gateOpen=true;}
+/* the boss arena shows up on the map: a champion's map, or a long search */
+function advRevealBoss(why){const A=G.adv,L=G.layout;if(!A||A.revealed)return;A.revealed=true;const u=L.units[L.boss.room];for(let y=u.by0-1;y<=u.by1+1;y++)for(let x=u.bx0-1;x<=u.bx1+1;x++){const i=y*N+x;if(i>=0&&i<A.seen.length){A.seen[i]=1;A.known[i]=1;}}A.seenDirty=true;if(why)banner(why,'#ffd166');}
 
 /* ---------- targets ---------- */
 function advTargets(h){
@@ -275,8 +283,9 @@ function advKill(e,h){
   h.kills=(h.kills||0)+1;A.teamKills++;
   const k=e.type==='boss'?'boss':e.mini?'mini':(e.type==='elite'?'elite':'kill');
   advScore(h,{coop:ADV_PTS.coop[k],pvp:ADV_PTS.pvp[k]});
-  if(e.mini){A.minisLeft=Math.max(0,A.minisLeft-1);banner(`${h.name} topples the ${e.type}${A.minisLeft?` · ${A.minisLeft} champion${A.minisLeft>1?'s':''} left`:''}`,e.col);if(A.minisLeft<=0)advOpenGate();}
+  if(e.mini){A.minisLeft=Math.max(0,A.minisLeft-1);banner(`${h.name} topples the ${e.type} champion`,e.col);if(!A.bossDown)setTimeout(()=>{if(G.adv===A)advRevealBoss("The champion's map marks the boss arena");},1200);}
   if(e.type==='boss')advBossDown(e,h);
+  if(amHost())advWeaponDrop(e,h);
   if(h.local)advKillLocal(h,e);else advNetEv([3,h.id,e.id]);
 }
 /* loot, experience and kill effects for the hero that landed the blow, run on that hero's own client */
@@ -293,15 +302,17 @@ function advBossDown(e,h){
   const A=G.adv;if(A.bossDown)return;A.bossDown=true;
   for(const p of G.projs)if(p.team==='e')p.life=0;for(const z of G.zones)z.done=true;
   banner(`${h.name} slays ${FL().boss}!`,'#ffd166');sfx('medal',audAll());
-  if(A.kind==='coop'){A.exit={x:A.boss.hx,y:A.boss.hy};A.exitCd=-1;}
-  else{A.nextT=6;A.exit={x:A.boss.hx,y:A.boss.hy};}
+  A.stairs.open=true;A.exit={x:A.stairs.x,y:A.stairs.y};advArenaDoors();A.bossLog=(A.bossLog||[]);(G.bossLog=G.bossLog||[]).push([G.floor,Math.round(e.fightT||0),G.heroes.reduce((n,o)=>n+(o.deaths||0),0)]);
+  if(A.kind==='coop'){A.exitCd=-1;}
+  else{A.nextT=8;}
   advBossItems();
 }
 /* the boss pays everyone: one item per hero simulated on this client, dropped by the stairs */
 function advBossItems(){
   const A=G.adv;if(A.bossItems)return;A.bossItems=true;
   for(const h of G.heroes){if(!h.local)continue;const it=rollItem(G.floor>=4?[0.1,0.6,0.3]:[0.3,0.55,0.15],h.cls,0.45),a=R()*6.28;
-    G.pickups.push({kind:'item',item:it.id,x:A.boss.hx+Math.cos(a)*30,y:A.boss.hy+Math.sin(a)*30,q:h.id,t:Infinity,taken:false});}
+    G.pickups.push({kind:'item',item:it.id,x:A.boss.x+Math.cos(a)*30,y:A.boss.y+Math.sin(a)*30,q:h.id,t:Infinity,taken:false});
+    G.pickups.push({kind:'potion',x:A.boss.x+Math.cos(a+1)*26,y:A.boss.y+Math.sin(a+1)*26,q:h.id,t:Infinity,taken:false},{kind:'mana',x:A.boss.x+Math.cos(a+2)*26,y:A.boss.y+Math.sin(a+2)*26,q:h.id,t:Infinity,taken:false});}
 }
 function advNetEv(ev){
   if(!advHostNet())return;const A=G.adv;A.evSeq++;A.ev.push({s:A.evSeq,t:G.raceTime,d:ev});if(A.ev.length>90)A.ev.splice(0,A.ev.length-90);
@@ -327,21 +338,25 @@ function updateAdv(dt){
     heroPhysics(h,dt,inp);
     const tg=advTargets(h);
     heroTimers(h,dt,tg);
-    if(inp.atk)tryAttack(h,tg);
+    heroActions(h,dt,inp);
+    if(inp.atk&&!(h.frozen>0))tryAttack(h,tg);
     for(const p of G.pickups){if(p.taken)continue;const own=p.q===h.id,pd=Math.hypot(p.x-h.x,p.y-h.y);
-      if(p.big){if(pd<h.r+10&&!(p.used&(1<<h.id))&&h.hp<h.maxHpNow){p.used|=1<<h.id;const amt=Math.min(p.heal,h.maxHpNow-h.hp);h.hp+=amt;addText(h.x,h.y-12,'+'+Math.round(amt)+' HP','#80ed99');fx(p.x,p.y,'#80ed99',12,1);sfx('heal',audFor(h));}continue;}
+      if(p.big){if(pd<h.r+10&&!(p.used&(1<<h.id))&&(h.hp<h.maxHpNow||h.mana<h.maxMana)){p.used|=1<<h.id;const amt=Math.min(p.heal,h.maxHpNow-h.hp);h.hp+=amt;h.mana=h.maxMana;addText(h.x,h.y-12,'+'+Math.round(amt)+' HP · mana restored','#80ed99');fx(p.x,p.y,'#80ed99',12,1);sfx('heal',audFor(h));}continue;}
+      if(p.kind==='weapon'){if(!p.pend&&pd<h.r+10)advTouchWeapon(h,p);continue;}
       if(!own)continue;
       if(p.kind!=='heal'&&pd<42&&pd>1){const m=Math.min(pd,170*dt);p.x+=(h.x-p.x)/pd*m;p.y+=(h.y-p.y)/pd*m;}
       if(pd<h.r+7)takePickup(h,p);}
-    h.potT=Math.max(0,(h.potT||0)-dt);
-    if(h.potions>0&&h.potT<=0&&h.hp<h.maxHpNow*0.35){h.potions--;h.potT=2.5;const amt=Math.min(h.maxHpNow*0.5,h.maxHpNow-h.hp);h.hp+=amt;h.potEvt=(h.potEvt||0)+1;addText(h.x,h.y-16,'Potion +'+Math.round(amt)+' HP','#ff8fab',1.4);sfx('heal',audFor(h));fx(h.x,h.y,'#ff8fab',14,1.1);}
     for(const c of G.chests){if(c.opened||Math.abs(c.x-h.x)>20||Math.abs(c.y-h.y)>20)continue;if(Math.hypot(c.x-h.x,c.y-h.y)<h.r+10){
       if(!roomClear(c)){if(!c.warnT||G.raceTime-c.warnT>1.5){c.warnT=G.raceTime;addText(c.x,c.y-14,'Clear the room first','#ffca3a',1.2);}continue;}
-      c.opened=true;sfx('chest',audFor(h));const a=rollItem(c.tier===1?[0.35,0.55,0.10]:[0.8,0.2,0],h.cls,0.55);giveArtifact(h,a);addText(c.x,c.y-14,a.name,RARITY[a.rarity].c,2.4);}}
+      c.opened=true;sfx('chest',audFor(h));const a=rollItem(c.tier===1?[0.35,0.55,0.10]:[0.8,0.2,0],h.cls,0.55);giveArtifact(h,a);addText(c.x,c.y-14,a.name,RARITY[a.rarity].c,2.4);
+      if(R()<(c.tier===1?0.7:0.35)){const w=rollWeapon(h.cls,G.floor,c.tier===1?0.45:0.15);setTimeout(()=>{if(G.adv===A)gainWeapon(h,w);},700);}
+      if(R()<0.5&&h.potions<POT_MAX)h.potions++;if(R()<0.4&&h.manaPots<POT_MAX)h.manaPots++;}}
+    advJoinStep(h,dt);
     if(h.human&&!h.bossSeen&&A.boss&&!A.boss.dead&&roomId(h.x,h.y)===A.boss.room){h.bossSeen=true;sfx('roar',audFor(h));if(!SET.skipCine)h.cine={kind:'boss',t:0,dur:2.2};}
   }
   if(amHost()){updateEnemies(dt);for(const e of G.enemies)if(e.id==null&&G.adv){e.id=A.eSeq++;A.eMap.set(e.id,e);}}
   updateProjs(dt);updateMinions(dt);
+  for(const p of G.pickups)if(p.pend&&performance.now()-p.pend>2500)p.pend=0;
   G.pickups=G.pickups.filter(p=>!p.taken&&(p.t-=dt)>0);
   advMarkSeen(dt);
   if(amHost())advHostStep(dt);
@@ -352,11 +367,13 @@ function advHostStep(dt){
   const live=G.heroes.filter(h=>!h.gone);
   if(A.kind==='coop'&&live.length&&live.every(h=>h.dead)){A.over=true;A.endT=2.4;banner('The whole party is down','#ff5d5d');sfx('death',audAll());return;}
   if(A.kind==='pvp'){const top=G.heroes.reduce((a,b)=>b.score>a.score?b:a,G.heroes[0]);if(top.score>=ADV_PVP_TARGET){A.over=true;A.winner=top.id;A.endT=2.4;banner(`${top.name} reaches ${ADV_PVP_TARGET} points!`,top.color);return;}}
-  /* safety: if the champions are not found in time, the gate opens anyway */
-  if(!A.gateOpen&&A.t>(A.kind==='pvp'?240:420))advOpenGate();
+  advArenaStep(dt);
+  /* a long search: the boss roars and the arena shows up on the map */
+  if(!A.revealed&&A.t>(A.kind==='pvp'?200:300))advRevealBoss('A distant roar: the boss arena is marked on your map');
+  if(A.claims.length)A.claims=A.claims.filter(c=>G.raceTime-c[2]<4);
   if(A.bossDown){
     if(A.kind==='coop'){
-      const alive=live.filter(h=>!h.dead),inEx=alive.filter(h=>Math.hypot(h.x-A.exit.x,h.y-A.exit.y)<44);
+      const alive=live.filter(h=>!h.dead),inEx=alive.filter(h=>roomId(h.x,h.y)===A.stairs.room||Math.hypot(h.x-A.exit.x,h.y-A.exit.y)<44);
       if(alive.length&&inEx.length===alive.length){advFloorDone();return;}
       if(inEx.length&&A.exitCd<0){A.exitCd=ADV_EXIT_CD;banner(`${inEx[0].name} is at the stairs: ${ADV_EXIT_CD} s to join`,'#9be7ff');}
       if(A.exitCd>=0){A.exitCd-=dt;if(A.exitCd<=0){advFloorDone();return;}}
@@ -365,7 +382,7 @@ function advHostStep(dt){
 }
 function advFloorDone(){
   const A=G.adv;A.floorsCleared++;if(A.kind==='coop')A.score+=ADV_PTS.coop.floor*G.floor;
-  for(const h of G.heroes){if(h.dead&&h.local){h.dead=false;h.downed=false;}if(h.local)h.hp=h.maxHpNow;}
+  for(const h of G.heroes){if(h.dead&&h.local){h.dead=false;h.downed=false;}if(h.local){h.hp=h.maxHpNow;h.mana=h.maxMana;}}
   startShop(G.heroes.slice());
 }
 function advAfterShop(){advBuildFloor((R()*1e9)|0,G.floor+1);}
@@ -386,10 +403,13 @@ function showAdvEnd(){
 /* ---------- fog of war: tiles near any hero on this screen are explored ---------- */
 function advMarkSeen(dt){
   const A=G.adv;A.seenT-=dt;if(A.seenT>0)return;A.seenT=0.25;
-  const hs=G.heroes.filter(h=>h.human&&h.local),list=hs.length?hs:G.heroes;
-  for(const h of list){const tx=Math.floor(h.x/T),ty=Math.floor(h.y/T),rr=7,rm=roomId(h.x,h.y),u=advRoom(rm);
-    for(let y=ty-rr;y<=ty+rr;y++)for(let x=tx-rr;x<=tx+rr;x++){if(x<0||y<0||x>=N||y>=N)continue;if((x-tx)**2+(y-ty)**2>rr*rr)continue;const i=y*N+x;if(!A.seen[i]){A.seen[i]=1;A.seenDirty=true;}}
-    if(u&&u.kind!=='corr')for(let y=u.by0-1;y<=u.by1+1;y++)for(let x=u.bx0-1;x<=u.bx1+1;x++){const i=y*N+x;if(i>=0&&i<A.seen.length&&!A.seen[i]){A.seen[i]=1;A.seenDirty=true;}}}
+  const hs=G.heroes.filter(h=>h.human&&h.local),mine=A.kind==='coop'||!hs.length?null:hs;
+  for(const h of G.heroes){if(h.gone)continue;const tx=Math.floor(h.x/T),ty=Math.floor(h.y/T),rr=7,rm=roomId(h.x,h.y),u=advRoom(rm),me=!mine||mine.includes(h);
+    const mark=i=>{if(!A.known[i])A.known[i]=1;if(me&&!A.seen[i]){A.seen[i]=1;A.seenDirty=true;}};
+    for(let y=ty-rr;y<=ty+rr;y++)for(let x=tx-rr;x<=tx+rr;x++){if(x<0||y<0||x>=N||y>=N)continue;if((x-tx)**2+(y-ty)**2>rr*rr)continue;mark(y*N+x);}
+    if(u&&u.kind!=='corr')for(let y=u.by0-1;y<=u.by1+1;y++)for(let x=u.bx0-1;x<=u.bx1+1;x++){const i=y*N+x;if(i>=0&&i<A.seen.length)mark(i);}
+    if(u&&u.kind==='boss'&&!A.bossFound){A.bossFound=true;}}
+  const L=G.layout;if(L&&L.boss&&A.known[Math.floor(L.boss.y/T)*N+Math.floor(L.boss.x/T)])A.bossFound=true;
 }
 
 /* ---------- bots ---------- */
@@ -421,15 +441,33 @@ function botAdv(h,dt){
   if(h.hp<h.maxHpNow*0.5){for(const q of G.pickups){if(!q.big||(q.used&bit))continue;if(Math.hypot(q.x-h.x,q.y-h.y)<200)return botGo(h,dt,q.x,q.y,false);}}
   /* 4. the floor objective, with detours to nearby fights for looters and to rivals in PvP */
   h.goalT=(h.goalT||0)-dt;
-  if(!h.goal||h.goalT<=0||(h.goal.e&&h.goal.e.dead)||(h.goal.h&&h.goal.h.dead)){h.goalT=2.5;h.goal=botAdvGoal(h);}
+  if(!h.goal||h.goalT<=0||(h.goal.e&&h.goal.e.dead)||(h.goal.h&&h.goal.h.dead)||(h.goal.explore&&A.known[tileIdx(h.goal.x,h.goal.y)])){h.goalT=h.goal&&h.goal.wait?1:2.5;h.goal=botAdvGoal(h);}
   const g=h.goal;if(!g)return {mx:0,my:0,dash:false,atk:false};
   const gx=g.h?g.h.x:g.x,gy=g.h?g.h.y:g.y,near=Math.hypot(gx-h.x,gy-h.y)<(g.exit?10:6);
   return botGo(h,dt,gx,gy,near);
 }
 function botAdvGoal(h){
-  const A=G.adv,ti=tileIdx(h.x,h.y),p=h.persona||PERSONAS.balanced;
+  const A=G.adv,ti=tileIdx(h.x,h.y),p=h.persona||PERSONAS.balanced,L=G.layout;
   if(A.bossDown&&A.exit)return {x:A.exit.x,y:A.exit.y,exit:true};
-  if(A.gateOpen&&!A.boss.dead)return {x:A.boss.hx,y:A.boss.hy,e:A.boss};
+  if((A.bossFound||A.revealed)&&!A.boss.dead&&!h.bossGo&&(h.level>=1+G.floor*1.5||A.t>140||R()<0.15||G.heroes.some(o=>o!==h&&o.bossGo)))h.bossGo=true;
+  if((A.bossFound||A.revealed)&&!A.boss.dead&&h.bossGo){
+    const ar=A.arenas.find(a=>a.kind==='boss'),inside=roomId(h.x,h.y)===A.boss.room;
+    if(!inside&&ar&&ar.sealed){const gt=advNearGate(ar,h);if(A.kind==='coop'&&gt)return {x:gt.ox,y:gt.oy,wait:true};}
+    if(A.kind==='coop'&&!inside&&ar&&!ar.sealed&&L.bossDoor){/* gather at the door, then go in together */
+      const d0=Math.hypot(h.x-L.bossDoor.ox,h.y-L.bossDoor.oy),mates=G.heroes.filter(o=>o!==h&&!o.dead&&!o.gone&&isAuto(o)),near=mates.filter(o=>Math.hypot(o.x-L.bossDoor.ox,o.y-L.bossDoor.oy)<120||roomId(o.x,o.y)===A.boss.room).length;
+      h.waitT=d0<70?(h.waitT||0)+1:0;
+      if(near<mates.length&&h.waitT<20&&!G.heroes.some(o=>roomId(o.x,o.y)===A.boss.room&&!o.dead))return {x:L.bossDoor.ox,y:L.bossDoor.oy,wait:true};}
+    return {x:A.boss.x,y:A.boss.y,e:A.boss};}
+  if(A.kind==='pvp'&&h.hp>h.maxHpNow*0.6&&R()<0.25){let best=null,bd=1e9;for(const o of G.heroes){if(o===h||o.dead)continue;const d=Math.hypot(o.x-h.x,o.y-h.y);if(d<bd){bd=d;best=o;}}if(best&&bd<400)return {h:best};}
+  /* optional champions are worth it for the loot */
+  for(const e of A.minis)if(!e.dead&&A.known[tileIdx(e.hx,e.hy)]&&!(A.arenas.find(a=>a.e===e)||{}).sealed&&R()<(p===PERSONAS.looter?0.8:0.45)){const d=flowField(tileIdx(e.hx,e.hy))[ti];if(d>=0&&d<45)return {x:e.hx,y:e.hy,e};}
+  if(R()<(p===PERSONAS.looter?0.6:0.3)){let best=null,bd=30;for(const e of G.enemies){if(e.dead||e.type==='boss'||e.mini||Math.abs(e.x-h.x)>400||Math.abs(e.y-h.y)>400||!A.known[tileIdx(e.hx,e.hy)])continue;const d=flowField(tileIdx(e.hx,e.hy))[ti];if(d>=0&&d<bd){bd=d;best=e;}}if(best)return {x:best.hx,y:best.hy,e:best};}
+  /* shared weapons nearby that this hero can use */
+  for(const q of G.pickups){if(q.kind!=='weapon'||q.taken||q.pend||!canWield(h,q.w)||!A.known[tileIdx(q.x,q.y)])continue;if(weaponPower(h,q.w)<=weaponPower(h,h.weapon)*1.02&&h.bag.length>=BAG_MAX)continue;const d=flowField(tileIdx(q.x,q.y))[ti];if(d>=0&&d<40)return {x:q.x,y:q.y};}
+  /* explore: the nearest room nobody has seen yet (spread out in co-op) */
+  const fromMe=flowField(ti),taken=G.heroes.filter(o=>o!==h&&o.goal&&o.goal.explore).map(o=>o.goal.u);let best=null,bs=1e9;
+  for(const u of L.units){if(u.kind==='stairs')continue;const ci=Math.floor(u.y/T)*N+Math.floor(u.x/T);if(A.known[ci])continue;const d=fromMe[ci];if(d<0)continue;const sc=d+(taken.includes(u.id)?60:0)+R()*14;if(sc<bs){bs=sc;best=u;}}
+  if(best)return {x:best.x,y:best.y,explore:true,u:best.id};
   /* PvP: sometimes go hunting the nearest rival */
   if(A.kind==='pvp'&&h.hp>h.maxHpNow*0.6&&R()<0.25){let best=null,bd=1e9;for(const o of G.heroes){if(o===h||o.dead)continue;const d=Math.hypot(o.x-h.x,o.y-h.y);if(d<bd){bd=d;best=o;}}if(best&&bd<500)return {h:best};}
   /* looters and anyone under-levelled clear nearby rooms first */
@@ -465,3 +503,43 @@ function advGuestHit(e,d,h,crit){
   n.hits=n.hits||[];n.hits.push({t:performance.now(),d:ev});n.lastHit=ev;
 }
 function advKnockNote(t,a,f){const n=G.net;if(!n||!n.lastHit||n.lastHit[1]!==t.id)return;n.lastHit[4]=Math.round(a*100);n.lastHit[5]=Math.round(f);}
+
+/* ---------- shared weapons on the ground: the host decides who got there first ---------- */
+function advTouchWeapon(h,p){
+  if(!canWield(h,p.w))return;
+  const better=weaponPower(h,p.w)>weaponPower(h,h.weapon)*1.08;if(!better&&(h.bag||[]).length>=BAG_MAX)return;
+  if(advGuest()){p.pend=performance.now();const n=G.net;n.wc=(n.wc||[]).filter(c=>performance.now()-c[2]<3000);n.wc.push([p.id,h.id,performance.now()]);return;}
+  p.taken=true;G.adv.wTaken.add(p.id);gainWeapon(h,p.w);fx(p.x,p.y,WRARITY[p.w.rarity].c,14,1.2);
+  if(advHostNet())G.adv.claims.push([p.id,h.id,G.raceTime]);
+}
+/* host: a guest says its hero touched a weapon */
+function advClaimWeapon(h,id){
+  const A=G.adv;if(!A||A.wTaken.has(id))return;const p=G.pickups.find(q=>q.kind==='weapon'&&q.id===id&&!q.taken);if(!p)return;
+  p.taken=true;A.wTaken.add(id);A.claims.push([id,h.id,G.raceTime]);
+}
+/* host: weapons from kills, for the classes in the game (the killer's class more often) */
+function advWeaponDrop(e,h){
+  const A=G.adv,cls=G.heroes.filter(o=>!o.gone).map(o=>o.cls);if(!cls.length)return;
+  const pickCls=()=>R()<0.5&&h&&!h.gone?h.cls:cls[Math.floor(R()*cls.length)];
+  let n=0,boost=0;
+  if(e.type==='boss'){n=Math.min(4,cls.length);boost=1.0;}
+  else if(e.mini){n=1+(R()<0.4?1:0);boost=0.7;}
+  else if(e.type==='elite'){n=R()<0.22?1:0;boost=0.3;}
+  else if(e.minionOf)n=0;
+  else n=R()<({guard:0.07,summoner:0.07,caster:0.05}[e.type]||0.03)?1:0;
+  for(let i=0;i<n;i++){const c=e.type==='boss'?G.heroes[i%G.heroes.length].cls:pickCls(),w=rollWeapon(c,G.floor,boost),a=R()*6.28,d=e.type==='boss'?40:14;
+    let x=e.x+Math.cos(a)*d,y=e.y+Math.sin(a)*d;if(boxHits(x,y,6)){x=e.x;y=e.y;}
+    G.pickups.push({kind:'weapon',id:A.wSeq++,w,key:w.key,rarity:w.rarity,x,y,q:-1,shared:true,t:Infinity,taken:false});
+    if(w.rarity>=2)banner(`${w.rarity===3?'A unique':'A rare'} weapon drops: ${w.name}`,WRARITY[w.rarity].c);}
+}
+const useKits=()=>G.phase==='adv'||G.phase==='race';
+
+/* co-op: a friend outside a sealed arena can hold position at its gate to be let in */
+function advNearGate(ar,h){let best=null,bd=1e9;for(const g of ar.gates||[]){const d=Math.hypot(g.ox-h.x,g.oy-h.y);if(d<bd){bd=d;best=g;}}return best;}
+function advJoinStep(h,dt){
+  const A=G.adv;h.joinT=h.joinT||0;let near=null;
+  if(A.kind==='coop')for(const ar of A.arenas||[]){if(!ar.sealed||!ar.e||ar.e.dead||roomId(h.x,h.y)===ar.room)continue;for(const g of ar.gates||[])if(Math.hypot(g.ox-h.x,g.oy-h.y)<40||Math.hypot(g.x-h.x,g.y-h.y)<34){near=g;break;}if(near)break;}
+  if(!near){h.joinT=0;h.joinG=null;return;}
+  h.joinG=near;h.joinT+=dt;
+  if(h.joinT>=1.5){h.joinT=0;h.joinG=null;const [x,y]=[near.ix,near.iy];if(!boxHits(x,y,h.r)){h.x=h.nx=x;h.y=h.ny=y;h.invuln=Math.max(h.invuln,0.8);fx(x,y,'#9be7ff',18,1.3);sfx('blink',audFor(h));addText(x,y-16,'Joined the fight','#9be7ff',1.2);}}
+}

@@ -3,7 +3,7 @@ let ADVR=null;
 function advRegionLooks(){const L=G.layout;return {RF:L.looks.map(i=>FLOORS[i]),RL:L.looks.map(i=>LOOK[i]),RM:L.looks.map(i=>MOOD[i])};}
 function advFloorTexture(RF,RL){
   const L=G.layout,P=16,ec=document.createElement('canvas');ec.width=ec.height=N*P;const e=ec.getContext('2d');e.fillStyle='#000';e.fillRect(0,0,N*P,N*P);
-  const sls=RF.map(F=>F.slab.map(c=>liftCol(c,1.5,0.14)));
+  const sls=RF.map(F=>F.slab.map(c=>liftCol(c,1.12,0.14)));
   const tex=paintTex(N*P,N*P,g=>{
     const rnd=mulberry32(G.seed%100000+7),hx=c=>'#'+c.getHexString(),wall=(x,y)=>x<0||y<0||x>=N||y>=N||grid[y*N+x]===1;
     const h2=(x,y)=>{let t=Math.imul(x*374761393+y*668265263,1274126177);t^=t>>>13;return ((t>>>0)%1000)/1000;};
@@ -60,9 +60,9 @@ function build3DAdvInner(L,RF,RL,RM,F,LK,M){
   const regAt=(x,y)=>L.regC[Math.min(L.GW-1,(y/CELL)|0)*L.GW+Math.min(L.GW-1,(x/CELL)|0)];
   /* floor */
   const [ftex,etex]=advFloorTexture(RF,RL);ftex.userData={};
-  const fmats=RL.map(Lk=>{const wet=Lk.fdeco==='puddle'||Lk.fdeco==='frost'||Lk.pat==='checker';const m=litMat({map:ftex,bumpMap:detailTex(Lk.pat),bumpScale:1.6,roughness:wet?0.42:0.86,metalness:0});m.onBeforeCompile=detailHook;m.customProgramCacheKey=()=>'floorDetail';m.emissiveMap=etex;m.emissive=new THREE.Color(0xffffff);m.emissiveIntensity=1.4;return m;});
-  const buckets=new Map();
-  for(let y=0;y<N;y++)for(let x=0;x<N;x++){if(grid[y*N+x]===1)continue;const k=chunkOf(x+0.5,y+0.5)*4+regAt(x,y);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push([x,y]);}
+  const fmats=RL.map(Lk=>{const wet=Lk.fdeco==='puddle'||Lk.fdeco==='frost'||Lk.pat==='checker';const m=litMat({map:ftex,bumpMap:detailTex(Lk.pat),bumpScale:2.2,roughness:wet?0.95:0.84,metalness:0});if(!MOBILE&&wet)m.roughnessMap=roughTex(Lk.pat);m.onBeforeCompile=detailHook;m.customProgramCacheKey=()=>'floorDetail';m.emissiveMap=etex;m.emissive=new THREE.Color(0xffffff);m.emissiveIntensity=1.4;return m;});
+  const buckets=new Map(),stS=L.stairs?stairTiles(L.stairs).set:null;
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){if(grid[y*N+x]===1||(stS&&stS.has(y*N+x)))continue;const k=chunkOf(x+0.5,y+0.5)*4+regAt(x,y);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push([x,y]);}
   for(const [k,tiles] of buckets){const m=new THREE.Mesh(advFloorGeo(tiles),fmats[k%4]);m.receiveShadow=true;m.userData.ownGeo=true;qGroups[(k/4)|0].add(m);}
   levelGroup.userData.fmats=fmats;levelGroup.userData.ftex=[ftex,etex];
   /* walls */
@@ -86,6 +86,12 @@ function build3DAdvInner(L,RF,RL,RM,F,LK,M){
   /* props, banners and room dressing per biome */
   const torches=[];for(const t of L.torches)torches.push({x:t.x*S,z:t.y*S,dx:t.dx,dy:t.dy,col:new THREE.Color(RF[t.region].torch)});
   for(const s of L.stands)torches.push({x:s.x*S,z:s.y*S,dx:0,dy:0,stand:true,big:!!s.big,col:new THREE.Color(RF[s.region].torch)});
+  /* arena atmosphere: a ring of braziers, rubble and bones around every boss / champion arena */
+  const arenaJunk=[],ra=mulberry32(G.seed%4049+17),flo=(x,z)=>{const tx=Math.floor(x),tz=Math.floor(z);return tx>1&&tz>1&&tx<N-2&&tz<N-2&&grid[tz*N+tx]!==1&&grid[tz*N+tx+1]!==1&&grid[tz*N+tx-1]!==1&&grid[(tz+1)*N+tx]!==1&&grid[(tz-1)*N+tx]!==1;};
+  for(const u of L.units){if(u.kind!=='boss'&&u.kind!=='mini')continue;const cx=u.x*S,cz=u.y*S,R0=u.kind==='boss'?Math.max(6,(u.cells?Math.sqrt(u.cells.length):3)*CELL*0.36):Math.max(4,(u.cells?Math.sqrt(u.cells.length):2)*CELL*0.34),nb=u.kind==='boss'?8:6;
+    for(let i=0;i<nb;i++){const a=i/nb*Math.PI*2+Math.PI/nb,x=cx+Math.cos(a)*R0,z=cz+Math.sin(a)*R0;if(flo(x,z)&&torches.every(t=>(t.x-x)**2+(t.z-z)**2>2))torches.push({x,z,dx:0,dy:0,stand:true,big:u.kind==='boss',brazier:true,col:new THREE.Color(u.kind==='boss'?'#ff8a3a':'#d070ff')});}
+    for(let i=0;i<(u.kind==='boss'?16:9);i++){const a=ra()*Math.PI*2,d=R0*(0.75+ra()*0.5),x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d;if(flo(x,z))arenaJunk.push({x,z,rot:ra()*6.28,kind:ra()<0.45?'rubble':(ra()<0.5?'#bones':'#skull')});}}
+  for(const kind of ['rubble','#bones','#skull']){const it=arenaJunk.filter(j=>j.kind===kind);if(!it.length)continue;if(kind[0]==='#'){const g=GEO.props[kind.slice(1)];if(g)instAt(g,MAT.model,it);}else{const b=assetsReady&&baked(ASSET.prop.rubble_large?'rubble_large':'rubble',0.9);if(b)instAt(b.geo,b.mat,it);}}
   const props={},rp=mulberry32(G.seed%9973+3);
   for(const p of L.props){const Lk=RL[p.region],Fr=RF[p.region],opts=Lk.props[p.kind]||[['#'+p.kind]],o=opts[Math.floor(rp()*opts.length)];
     let key=o[0];if(key[0]!=='#'&&!(assetsReady&&ASSET.prop[key]))key='#'+(p.kind==='deco'?Fr.deco:p.kind);
@@ -108,7 +114,7 @@ function build3DAdvInner(L,RF,RL,RM,F,LK,M){
   const water=[];for(const u of L.units)if(u.kind==='plaza'||u.kind==='camp')water.push({x:u.x*S,y:0.3*(u.kind==='plaza'?2.4:1.3),z:u.y*S,k:u.kind==='plaza'?2.4:1.3});
   if(water.length){const wm=new THREE.MeshBasicMaterial({color:0x5ee6a0,transparent:true,opacity:0.85});instAt(GEO.water,wm,water);}
   const bu=L.units.find(u=>u.kind==='boss');
-  if(bu&&assetsReady){const rugM=litMat({map:rugTex(),color:new THREE.Color(RF[bu.region].carpet).lerp(_white,0.25),roughness:0.95,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+  if(bu&&assetsReady){const rugM=litMat({map:rugTex(),color:new THREE.Color(grimHex(RF[bu.region].carpet,0.5,0.7)).lerp(_white,0.15),roughness:0.95,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
     instAt(new THREE.PlaneGeometry(3.2,9).rotateX(-Math.PI/2).translate(0,0.006,0),rugM,[{x:bu.x*S,z:bu.y*S,rot:0},{x:bu.x*S,z:bu.y*S,rot:Math.PI/2}]);
     const ch=baked('chair',1.4);if(ch)instAt(ch.geo,ch.mat,[{x:bu.x*S,z:bu.by0+1.2,rot:0}]);}
   /* torches and braziers: per-instance biome colours */
@@ -120,7 +126,7 @@ function build3DAdvInner(L,RF,RL,RM,F,LK,M){
     flameMesh.userData.own=true;glowMesh.userData.own=true;flameMesh.frustumCulled=glowMesh.frustumCulled=false;
     poolMesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:glowTex(),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}),torches.length*2);poolMesh.userData.ownGeo=true;poolMesh.userData.ownMat=true;poolMesh.frustumCulled=false;
     let np=0;
-    torches.forEach((t,i)=>{const sc=t.big?1.6:1;t.y=t.stand?(kkT?1.3*sc:1.08):1.22;t.fx=t.x+t.dx*0.12;t.fz=t.z+t.dy*0.12;t.ph=R()*6;t.sc=sc;
+    torches.forEach((t,i)=>{const sc=t.big?1.25:1;t.y=t.stand?(kkT?1.3*sc:1.08):1.22;t.fx=t.x+t.dx*0.12;t.fz=t.z+t.dy*0.12;t.ph=R()*6;t.sc=sc;
       flameMesh.setColorAt(i,tmpC.copy(t.col).multiplyScalar(2.6));glowMesh.setColorAt(i,t.col);
       dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);
       if(t.stand)stL.push({x:t.x,z:t.z,k:sc});else if(kkS)smL.push({x:t.x+t.dx*0.02,y:0.9,z:t.z+t.dy*0.02,rot:Math.atan2(t.dx,t.dy)});else smL.push({x:t.fx,y:1.12,z:t.fz});
@@ -154,7 +160,7 @@ function advDecorate(RF,RL,isW,isD,free){
       for(let i=0;i<nWall;i++){const sl=slots[i],[key,size,off]=D.wall[i%D.wall.length];put(key,size,sl.x-sl.dx*(0.5-off),sl.z-sl.dy*(0.5-off),Math.atan2(sl.dx,sl.dy),1);}
       if(D.mount)for(let i=nWall;i<slots.length&&i<nWall+1;i++){const sl=slots[i],name=D.mount[i%D.mount.length];if(ASSET.prop[name])put('@'+name,0,sl.x-sl.dx*0.49,sl.z-sl.dy*0.49,Math.atan2(sl.dx,sl.dy),1);}
       for(const [key,size] of D.floor){if(rr()<0.4)continue;const a=rr()*6.28,cx=x0+3.5+Math.cos(a)*2.2,cz=y0+3.5+Math.sin(a)*2.2;if(grid[Math.floor(cz)*N+Math.floor(cx)]!==1)put(key,size,cx,cz,rr()*6.28,1);}
-      if(D.rug&&u.cells.length===1)rugs.push({x:x0+3.5,z:y0+3.5,rot:rr()<0.5?0:Math.PI/2,c:new THREE.Color(F.carpet).lerp(_white,0.25)});
+      if(D.rug&&u.cells.length===1)rugs.push({x:x0+3.5,z:y0+3.5,rot:rr()<0.5?0:Math.PI/2,c:new THREE.Color(grimHex(F.carpet,0.5,0.7)).lerp(_white,0.15)});
       if(D.water&&u.cells.length===1&&u.shape==='hall')waters.push({x:x0+3.5,z:y0+3.5,c:new THREE.Color(F.slab[1]).lerp(new THREE.Color('#1d5a60'),0.7)});
       if(D.glow||D.candles)for(let i=0;i<Math.min(slots.length,Math.min(2,D.candles||1));i++){const sl=slots[(i+nWall)%slots.length];glows.push({x:sl.x-sl.dx*0.15,z:sl.z-sl.dy*0.15,c:D.glow||F.torch});}}}
   for(const [k,items] of Object.entries(bag)){const [key,size]=k.split('|');
@@ -219,7 +225,7 @@ function advSyncExtra(dt,now){
 function advFlushMerge(sink){
   const groups=new Map(),white=new THREE.Color(1,1,1);
   for(const it of sink)for(const p of it.items){const k=chunkOf(p.x,p.z)+'|'+(it.mat===MAT.model?'m':'p');if(!groups.has(k))groups.set(k,[]);groups.get(k).push([it.geo,p,it.tint]);}
-  if(!MAT.propVC&&ASSET.propMat){MAT.propVC=ASSET.propMat.clone();MAT.propVC.vertexColors=true;}
+  if(!MAT.propVC&&ASSET.propMat){MAT.propVC=ASSET.propMat.clone();MAT.propVC.vertexColors=true;grimMat(MAT.propVC,0.55,0.72);}
   const m4=new THREE.Matrix4(),n3=new THREE.Matrix3(),v=new THREE.Vector3(),c=new THREE.Color();
   for(const [k,list] of groups){
     const isM=k.endsWith('|m');let n=0;for(const [g] of list)n+=g.attributes.position.count;

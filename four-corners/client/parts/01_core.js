@@ -162,7 +162,8 @@ const THEME_FOES={crypt:['caster','summoner','grunt'],library:['caster','archer'
 const THEME_PROPS={crypt:['skull','deco'],library:['crate','deco'],armory:['crate','barrel'],flooded:['deco','barrel'],shrine:['deco','skull'],barracks:['crate','barrel'],storeroom:['crate','barrel'],ossuary:['skull','skull','deco']};
 const FOE_COST={grunt:1,shooter:1,charger:1.4,archer:1.3,bomber:0.8,caster:1.4,guard:1.8,leaper:1.4,summoner:2};
 const DIRS8=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
-function baseStats(cls){return Object.assign({maxHp:100,dmg:10,fireRate:2,range:150,projSpeed:300,speed:100,dashCd:1.5,multishot:1,pierce:0,lifesteal:0,regen:0,crit:0,critMult:2,armor:0,phoenix:0,aoe:0,arc:2,thorns:0,clearHeal:0,lowHpDmg:0,bossDmg:0,dashDist:1,echo:0,killHeal:0,startKey:0,chargeMult:1,shadowMult:1,shadowHeal:0,combo:0,summon:0,minionDmg:0,minionLife:9},CLASSES[cls].base);}
+function baseStats(cls){return Object.assign({maxHp:100,dmg:10,fireRate:2,range:150,projSpeed:300,speed:100,dashCd:1.5,multishot:1,pierce:0,lifesteal:0,regen:0,crit:0,critMult:2,armor:0,phoenix:0,aoe:0,arc:2,thorns:0,clearHeal:0,lowHpDmg:0,bossDmg:0,dashDist:1,echo:0,killHeal:0,startKey:0,chargeMult:1,shadowMult:1,shadowHeal:0,combo:0,summon:0,minionDmg:0,minionLife:9,maxMana:100,manaRegen:5,skillDmg:0},CLASSES[cls].base,MANA_BASE[cls]||{});}
+const MANA_BASE={mage:{maxMana:135,manaRegen:6.5},necro:{maxMana:120,manaRegen:5.5},ranger:{maxMana:105},rogue:{maxMana:100,manaRegen:5.5},knight:{maxMana:90,manaRegen:4},monk:{maxMana:95,manaRegen:4.5}};
 /* hero levels: every level is a little more damage and health */
 const LVL_DMG=0.025,LVL_HP=3;
 const xpNeed=l=>3+l;
@@ -361,7 +362,7 @@ function applyDoorState(k){
 }
 
 /* ---------- state ---------- */
-const G={zones:[],shop:null,minions:[],minionSeq:0,fx:[],nums:[],hitStop:0,paused:false,phase:'menu',mode:'2p',heroes:[],floor:0,floors:3,seed:0,layout:null,QS:[],enemies:[],projs:[],pickups:[],chests:[],runes:[],texts:[],swings:[],booms:[],keyFx:[],
+const G={casts:[],hz:[],zones:[],shop:null,minions:[],minionSeq:0,fx:[],nums:[],hitStop:0,paused:false,phase:'menu',mode:'2p',heroes:[],floor:0,floors:3,seed:0,layout:null,QS:[],enemies:[],projs:[],pickups:[],chests:[],runes:[],texts:[],swings:[],booms:[],keyFx:[],
   adv:null,raceTime:0,finished:0,endT:-1,prevWooden:-1,duel:null,bracket:null,draft:null,pact:null,countdown:0,goT:0,intro:null,outro:null,banner:null,autoT:0,autoFn:null,mapKind:'race',net:null,doorTiles:[]};
 const NOIN={mx:0,my:0,dash:false,atk:false};
 
@@ -374,15 +375,17 @@ function makeHero(i,o){
     dead:false,respawnT:0,finished:false,finishTime:0,place:-1,phoenixLeft:0,flash:0,shake:0,keys:0,cine:null,bossSeen:false,
     route:[],ri:0,orbitDir:1,orbitFlipT:2,stuckT:0,lastX:0,lastY:0,jitterT:0,jx:0,jy:0,bumped:false,boss:null,chests:[],rune:null,
     shots:[],shotSeq:0,seenSeq:-1,nx:0,ny:0,netProg:0,artsKey:'',mesh:null,
-    gold:0,level:1,xp:0,potions:0,bonusHp:0,hpBuys:0,hurtEvt:0,goldFl:0,swing:null,score:0,kills:0,pk:0,deathN:0,seenDeath:0,killedBy:-1,lostGold:0,downed:false,reviveT:0,reviveEvt:0};
-  recalc(h);h.hp=h.maxHpNow=h.stats.maxHp;
+    gold:0,level:1,xp:0,potions:2,manaPots:1,bonusHp:0,hpBuys:0,hurtEvt:0,goldFl:0,swing:null,score:0,kills:0,pk:0,deathN:0,seenDeath:0,killedBy:-1,lostGold:0,downed:false,reviveT:0,reviveEvt:0};
+  initHeroKit(h);recalc(h);h.hp=h.maxHpNow=h.stats.maxHp;h.mana=h.maxMana;
   return h;
 }
 function recalc(h){
   const old=h.stats?h.stats.maxHp:null,s=baseStats(h.cls);
+  if(typeof applyWeapon==='function'&&h.weapon)applyWeapon(s,h.weapon);
   for(const a of h.artifacts)a.apply(s);
-  const lv=Math.max(0,(h.level||1)-1);s.dmg*=1+LVL_DMG*lv;s.maxHp+=LVL_HP*lv+(h.bonusHp||0);
+  const lv=Math.max(0,(h.level||1)-1);s.dmg*=1+LVL_DMG*lv;s.maxHp+=LVL_HP*lv+(h.bonusHp||0);s.maxMana+=4*lv;
   h.stats=s;
+  {const om=h.maxMana;h.maxMana=s.maxMana;if(om==null)h.mana=s.maxMana;else{if(s.maxMana>om)h.mana+=s.maxMana-om;h.mana=Math.min(h.mana,h.maxMana);}}
   if(old!==null&&s.maxHp>old){h.maxHpNow+=s.maxHp-old;h.hp+=s.maxHp-old;}
   if(old!==null&&s.maxHp<old){h.maxHpNow=Math.max(1,h.maxHpNow-(old-s.maxHp));}
   h.hp=Math.min(h.hp,h.maxHpNow);

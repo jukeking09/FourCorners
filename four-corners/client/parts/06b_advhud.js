@@ -21,8 +21,11 @@ function advMinimap(vs,iw,ih){
   const now=performance.now()/1000;
   for(const t of G.doorTiles)if(grid[t.t]===2){g.fillStyle='#ffd166';g.fillRect(x+(t.t%N)*T*sc,y+((t.t/N)|0)*T*sc,Math.max(2,T*sc),Math.max(2,T*sc));}
   /* champions are always marked; the boss once the gate is open or its room has been seen */
-  for(const e of A.minis||[]){if(e.dead)continue;const [px,py]=P(e.hx,e.hy);g.fillStyle=e.col;g.beginPath();g.arc(px,py,4.5,0,Math.PI*2);g.fill();g.strokeStyle='#000';g.lineWidth=1.5;g.stroke();g.fillStyle='#fff';g.fillRect(px-1,py-1,2,2);}
-  if(A.boss&&!A.boss.dead&&(A.gateOpen||seen(A.boss.hx,A.boss.hy))){const [px,py]=P(A.boss.hx,A.boss.hy),r=5+Math.sin(now*4);g.fillStyle='#ff4d6d';g.beginPath();g.moveTo(px,py-r-2);g.lineTo(px+r,py);g.lineTo(px,py+r+2);g.lineTo(px-r,py);g.closePath();g.fill();g.strokeStyle='#000';g.stroke();}
+  for(const e of A.minis||[]){if(e.dead||!seen(e.hx,e.hy))continue;const [px,py]=P(e.hx,e.hy);g.fillStyle=e.col;g.beginPath();g.arc(px,py,4.5,0,Math.PI*2);g.fill();g.strokeStyle='#000';g.lineWidth=1.5;g.stroke();g.fillStyle='#fff';g.fillRect(px-1,py-1,2,2);}
+  if(G.layout.stairs&&(seen(G.layout.stairs.x,G.layout.stairs.y)||A.revealed||A.bossDown)){const [px,py]=P(G.layout.stairs.x,G.layout.stairs.y);g.fillStyle=A.bossDown?'#9be7ff':'#5c6f86';for(let i=0;i<3;i++)g.fillRect(px-5+i*2,py-3+i*2,10-i*2,2);}
+  for(const e of A.minis||[]){if(e.dead)continue;}
+  if(A.boss&&!A.boss.dead&&(A.revealed||A.bossFound||seen(A.boss.hx,A.boss.hy))){const [px,py]=P(A.boss.hx,A.boss.hy),r=5+Math.sin(now*4);g.fillStyle='#ff4d6d';g.beginPath();g.moveTo(px,py-r-2);g.lineTo(px+r,py);g.lineTo(px,py+r+2);g.lineTo(px-r,py);g.closePath();g.fill();g.strokeStyle='#000';g.stroke();}
+  for(const p of G.pickups){if(p.kind!=='weapon'||p.taken||p.pend||!seen(p.x,p.y))continue;const [px,py]=P(p.x,p.y);g.fillStyle=WRARITY[p.rarity|0].c;g.fillRect(px-2,py-2,4,4);}
   if(A.exit){const [px,py]=P(A.exit.x,A.exit.y);g.strokeStyle='#9be7ff';g.lineWidth=2;g.beginPath();g.arc(px,py,5+2*Math.sin(now*5),0,Math.PI*2);g.stroke();}
   const me=G.heroes.filter(h=>h.human&&h.local);
   for(const h of G.heroes){const [px,py]=P(h.x,h.y);
@@ -48,18 +51,27 @@ function advArrowList(h){
   if(G.adv.kind==='coop')for(const o of G.heroes)if(o!==h&&o.dead&&o.downed)out.unshift({x:o.x,y:o.y,arrowCol:'#80ed99',dead:false});
   return out;
 }
+function bossBar(e,name,cx,ty,bw,col){
+  txt(name,cx,ty,16,'#ff8fa3','center',700);bar(cx-bw/2,ty+6,bw,10,e.hp/e.maxHp,col);
+  const phs=e.type==='boss'?3:2;for(let i=1;i<phs;i++){const fx2=cx-bw/2+bw*(e.type==='boss'?(i===1?0.66:0.33):0.5);hctx.fillStyle='rgba(255,255,255,.7)';hctx.fillRect(fx2-1,ty+4,2,14);}
+  let s2='';if(e.enraged)s2='ENRAGED';else if(e.enrageT!=null&&e.enrageT<40)s2='Enrage in '+Math.ceil(e.enrageT)+' s';
+  if(e.shielded>0)s2=(s2?s2+' · ':'')+'Shielded';
+  if(s2)txt(s2,cx,ty+34,13,e.enraged?'#ff3b3b':'#ffb3b3','center',700);
+}
 function advObjective(h,cx,ty,bw,cy){
-  const A=G.adv,B=A.boss;
-  if(B&&!B.dead&&roomId(h.x,h.y)===B.room&&A.gateOpen){txt(FL().boss,cx,ty,16,'#ff8fa3','center',700);bar(cx-bw/2,ty+6,bw,10,B.hp/B.maxHp,FL().bossCol);return;}
+  const A=G.adv,B=A.boss,rid=roomId(h.x,h.y);
+  if(B&&!B.dead&&rid===B.room){bossBar(B,FL().boss,cx,ty,bw,FL().bossCol);return;}
+  const mi=(A.minis||[]).find(e=>!e.dead&&e.room===rid);if(mi){bossBar(mi,mi.name||'Champion',cx,ty,bw*0.8,'#ff5d8f');return;}
   let s,c='#e9edf4';
   if(A.over)s=A.kind==='coop'?'The party has fallen':'Match over';
-  else if(A.bossDown&&A.kind==='coop'){const d=Math.hypot(A.exit.x-h.x,A.exit.y-h.y);s=A.exitCd>=0?`Reach the stairs: ${Math.ceil(A.exitCd)} s`:(d<44?'Waiting for the others at the stairs':'The boss is slain: head for the stairs (blue light)');c='#9be7ff';}
+  else if(A.bossDown&&A.kind==='coop'){const d=Math.hypot(A.exit.x-h.x,A.exit.y-h.y);s=A.exitCd>=0?`Reach the stairs: ${Math.ceil(A.exitCd)} s`:(d<44?'Waiting for the others on the stairs':'The boss is slain: the stairs behind its throne are open');c='#9be7ff';}
   else if(A.bossDown)s=`Next floor in ${Math.max(0,Math.ceil(A.nextT||0))} s`;
-  else if(!A.gateOpen){s=`Slay the champions to open the boss gate: ${A.minisTotal-A.minisLeft}/${A.minisTotal}`;c='#ffd166';}
-  else s='The boss gate is open: follow the red beacon';
+  else if(!A.bossFound&&!A.revealed){s='Explore the labyrinth: find the boss arena. The stairs lie behind it';c='#ffd166';}
+  else {const ar=(A.arenas||[]).find(a=>a.kind==='boss');s=ar&&ar.sealed?'The boss arena is sealed: a fight is on inside':'The boss arena is found (red mark): defeat the boss to open the stairs';c='#ff8fa3';}
   txt(s,cx,ty,15,c,'center',600);
   const reg=REGION_NAMES[G.layout.looks[advRegionAt(h.x,h.y)]];if(reg)txt(reg[(G.floor+advRegionAt(h.x,h.y))%2],cx,ty+20,13,'#9aa6bd','center',500);
 }
+function advJoinHint(h,cx,cy){if(!h.joinG||h.dead)return;txt('Hold here to join the sealed fight',cx,cy-60,16,'#9be7ff','center',700);bar(cx-80,cy-52,160,7,(h.joinT||0)/1.5,'#9be7ff');}
 function advDeadText(h,cx,cy){
   const A=G.adv;
   if(A.kind==='coop'){txt('Downed',cx,cy-10,30,'#ff8a93','center',700);txt(h.reviveT>0?'A friend is reviving you…':'Hold on: a friend can revive you by standing next to you',cx,cy+18,15,'#e9edf4','center',600);if(h.reviveT>0)bar(cx-90,cy+28,180,8,h.reviveT/ADV_REVIVE,'#80ed99');}
@@ -72,5 +84,6 @@ function advRenderMap(){
     if(grid[y*N+x]!==1){m.fillStyle='#'+tint[rg].getHexString();m.fillRect(x*s,y*s,s,s);}
     else if(nearFloor(x,y)){m.fillStyle=wallC[rg];m.fillRect(x*s,y*s,s,s);}}
   for(const u of L.units){const col=u.kind==='boss'?'rgba(255,77,109,.3)':u.kind==='mini'?'rgba(255,93,143,.18)':u.kind==='camp'?'rgba(155,231,255,.2)':u.kind==='plaza'?'rgba(255,209,102,.18)':null;
-    if(col){m.fillStyle=col;m.fillRect(u.bx0*s,u.by0*s,(u.bx1-u.bx0+1)*s,(u.by1-u.by0+1)*s);}}
+    if(col){m.fillStyle=col;m.fillRect(u.bx0*s,u.by0*s,(u.bx1-u.bx0+1)*s,(u.by1-u.by0+1)*s);}
+    if(u.kind==='side'){m.fillStyle='rgba(255,209,102,.12)';m.fillRect(u.bx0*s,u.by0*s,(u.bx1-u.bx0+1)*s,(u.by1-u.by0+1)*s);}}
 }

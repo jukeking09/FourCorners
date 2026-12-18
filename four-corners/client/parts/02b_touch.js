@@ -1,7 +1,7 @@
 /* ---------- touch controls (phones and tablets) ---------- */
 let TOUCH=(()=>{try{return matchMedia('(pointer:coarse)').matches||(navigator.maxTouchPoints>0&&matchMedia('(hover:none)').matches);}catch(e){return false;}})();
 function uiScale(){return TOUCH?clamp(Math.min(innerWidth,innerHeight)/600,0.6,1):1;}
-const TS={stick:null,look:null,atkId:null,atk:false,dashAt:0,f:0,s:0,turn:0,pitch:0,ff:null,on:false};
+const TS={sk:{},stick:null,look:null,atkId:null,atk:false,dashAt:0,f:0,s:0,turn:0,pitch:0,ff:null,on:false};
 (()=>{
   const st=document.createElement('style');
   st.textContent=`#ov{z-index:10}
@@ -17,6 +17,13 @@ const TS={stick:null,look:null,atkId:null,atk:false,dashAt:0,f:0,s:0,turn:0,pitc
 #tAtk.down{background:rgba(255,90,100,.85);transform:scale(.94)}
 #tDash{right:calc(132px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));width:70px;height:70px;background:rgba(76,201,240,.5)}
 #tDash.cd{opacity:.4}
+#tSk1{right:calc(36px + env(safe-area-inset-right));bottom:calc(134px + env(safe-area-inset-bottom));width:62px;height:62px;background:rgba(180,120,40,.55);font-size:11px!important}
+#tSk2{right:calc(108px + env(safe-area-inset-right));bottom:calc(102px + env(safe-area-inset-bottom));width:62px;height:62px;background:rgba(120,80,200,.55);font-size:11px!important}
+#tPotH{right:calc(184px + env(safe-area-inset-right));bottom:calc(116px + env(safe-area-inset-bottom));width:46px;height:46px;background:rgba(200,40,70,.6)}
+#tPotM{right:calc(238px + env(safe-area-inset-right));bottom:calc(92px + env(safe-area-inset-bottom));width:46px;height:46px;background:rgba(40,100,220,.6)}
+#tBag{right:calc(118px + env(safe-area-inset-right));top:calc(54px + env(safe-area-inset-top));width:44px;height:44px;background:rgba(16,20,29,.7);font-size:18px!important}
+#touch .cd{opacity:.4}
+#touch.watch #tSk1,#touch.watch #tSk2,#touch.watch #tPotH,#touch.watch #tPotM,#touch.watch #tBag{display:none}
 #tPause{right:calc(10px + env(safe-area-inset-right));top:calc(54px + env(safe-area-inset-top));width:44px;height:44px;background:rgba(16,20,29,.7);font-size:15px}
 #tFF{right:calc(64px + env(safe-area-inset-right));top:calc(54px + env(safe-area-inset-top));width:44px;height:44px;background:rgba(16,20,29,.7);font-size:15px;display:none}
 #touch.watch #tAtk,#touch.watch #tDash,#touch.watch #tGhost{display:none}
@@ -28,6 +35,7 @@ const TS={stick:null,look:null,atkId:null,atk:false,dashAt:0,f:0,s:0,turn:0,pitc
 const tc=document.createElement('div');tc.id='touch';
 tc.innerHTML=`<div id="tStickZone"></div><div id="tLook"></div><div id="tGhost">move</div><div id="tBase"><div id="tKnob"></div></div>
 <button id="tDash" aria-label="Dash">DASH</button><button id="tAtk" aria-label="Attack (hold, slide to aim)">ATTACK</button>
+<button id="tSk1" aria-label="Skill 1">SKILL</button><button id="tSk2" aria-label="Skill 2">SKILL</button><button id="tPotH" aria-label="Health potion">HP</button><button id="tPotM" aria-label="Mana potion">MP</button><button id="tBag" aria-label="Backpack">🎒</button>
 <button id="tPause" aria-label="Pause">II</button><button id="tFF" aria-label="Hold to fast-forward">»</button><div id="tTip"></div>`;
 document.body.appendChild(tc);
 const $t=id=>tc.querySelector('#'+id),tBase=$t('tBase'),tKnob=$t('tKnob'),tAtk=$t('tAtk'),tDash=$t('tDash'),tTip=$t('tTip'),tGhost=$t('tGhost');
@@ -49,6 +57,7 @@ $t('tLook').addEventListener('pointerdown',e=>{
 /* attack: hold to fire, slide while holding to aim */
 tAtk.addEventListener('pointerdown',e=>{e.preventDefault();capture(tAtk,e);skipIntro();TS.atk=true;TS.atkId={id:e.pointerId,x:e.clientX,y:e.clientY};tAtk.classList.add('down');});
 tDash.addEventListener('pointerdown',e=>{e.preventDefault();skipIntro();TS.dashAt=performance.now();});
+for(const [id,k] of [['tSk1','sk1'],['tSk2','sk2'],['tPotH','pot1'],['tPotM','pot2'],['tBag','bag']])$t(id).addEventListener('pointerdown',e=>{e.preventDefault();skipIntro();TS.sk[k]=performance.now();});
 $t('tPause').addEventListener('click',e=>{e.preventDefault();if(gameActive()&&ov.style.display!=='flex')openPause();});
 const tFF=$t('tFF');
 tFF.addEventListener('pointerdown',e=>{e.preventDefault();capture(tFF,e);TS.ff=e.pointerId;keys.add('Tab');});
@@ -74,12 +83,14 @@ tc.addEventListener('pointerup',touchEnd);tc.addEventListener('pointercancel',to
 tc.addEventListener('contextmenu',e=>e.preventDefault());
 /* a real touch anywhere turns touch mode on (laptops with touch screens) */
 addEventListener('touchstart',()=>{if(!TOUCH){TOUCH=true;if(G.screen==='menu'&&G.phase==='menu'&&typeof showMenu==='function')showMenu();}},{passive:true,capture:true});
-function touchReset(){TS.stick=TS.look=TS.atkId=null;TS.atk=false;TS.f=TS.s=TS.turn=TS.pitch=0;TS.dashAt=0;tBase.style.display='none';tAtk.classList.remove('down');if(TS.ff!==null){TS.ff=null;keys.delete('Tab');}}
+function touchReset(){TS.sk={};TS.stick=TS.look=TS.atkId=null;TS.atk=false;TS.f=TS.s=TS.turn=TS.pitch=0;TS.dashAt=0;tBase.style.display='none';tAtk.classList.remove('down');if(TS.ff!==null){TS.ff=null;keys.delete('Tab');}}
 /* read by humanInput for Player 1 */
 function touchInput(h){
   if(!TS.on)return null;
   const dash=TS.dashAt&&performance.now()-TS.dashAt<250;if(dash)TS.dashAt=0;
-  const o={f:TS.f,s:TS.s,stick:!!TS.stick,atk:TS.atk,dash,turn:TS.turn,pitch:TS.pitch};TS.turn=TS.pitch=0;return o;
+  const o={f:TS.f,s:TS.s,stick:!!TS.stick,atk:TS.atk,dash,turn:TS.turn,pitch:TS.pitch};TS.turn=TS.pitch=0;
+  for(const k of ['sk1','sk2','pot1','pot2','bag'])if(TS.sk[k]&&performance.now()-TS.sk[k]<250){o[k]=true;TS.sk[k]=0;}
+  return o;
 }
 let tipT=0,tipShown=false,tPPos='';const tPause=$t('tPause');
 function touchUI(){
@@ -99,6 +110,8 @@ function touchUI(){
   if(!show)return;
   if(playing){
     tDash.classList.toggle('cd',me.dashCdT>0);
+    const sks=typeof SKILLS==='object'&&SKILLS[me.cls];if(sks){for(const [i,id] of [[0,'tSk1'],[1,'tSk2']]){const b=$t(id),sk=sks[i],cd=me.skCd?me.skCd[i]:0,lab=cd>0?Math.ceil(cd)+'s':sk.n.split(' ')[0].toUpperCase();if(b.textContent!==lab)b.textContent=lab;b.classList.toggle('cd',cd>0||me.mana<sk.cost);}}
+    {const a='HP '+(me.potions|0),b2='MP '+(me.manaPots|0);if($t('tPotH').textContent!==a)$t('tPotH').textContent=a;if($t('tPotM').textContent!==b2)$t('tPotM').textContent=b2;$t('tPotH').classList.toggle('cd',!me.potions||me.potCd>0);$t('tPotM').classList.toggle('cd',!me.manaPots||me.manaCd>0);}
     if(!TS.stick)tGhost.style.display='flex';
     if(!tipShown&&G.countdown>0){tipShown=true;tipT=6;}
   }

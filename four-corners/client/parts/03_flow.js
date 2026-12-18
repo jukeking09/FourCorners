@@ -24,13 +24,13 @@ function buildFloor(seed,floor){
   G.floor=floor;G.seed=seed;
   const L=genQuadrant(seed,floor);G.layout=L;fillGrid(L);
   actorShim();
-  Object.assign(G,{zones:[],shop:null,minions:[],enemies:[],projs:[],pickups:[],chests:[],runes:[],texts:[],nums:[],swings:[],booms:[],keyFx:[],banner:null,QS:[],duel:null,outro:null,paused:false,hitStop:0});G.fx.length=0;
+  Object.assign(G,{casts:[],hz:[],zones:[],shop:null,minions:[],enemies:[],projs:[],pickups:[],chests:[],runes:[],texts:[],nums:[],swings:[],booms:[],keyFx:[],banner:null,QS:[],duel:null,outro:null,paused:false,hitStop:0});G.fx.length=0;
   for(const h of G.heroes){
     const k=h.q,qs=instQuadrant(L,k);G.QS[k]=qs;
     const [sx,sy]=rotPt(L.spawn.x,L.spawn.y,k);
     Object.assign(h,{x:sx,y:sy,sx,sy,nx:sx,ny:sy,dead:false,finished:false,place:-1,finishTime:0,dashT:0,dashCdT:0,invuln:0,atkT:0,echoT:0,shadowT:0,swingT:0,respawnT:0,jitterT:0,stuckT:0,flash:0,shake:0,cine:null,netCine:false,bossSeen:false,chests:[],rune:null,shots:[],seenSeq:-1,netProg:0,swing:null,potT:0});
     h.heading=h.camYaw=h.moveA=Math.atan2(W/2-sy,W/2-sx);
-    h.maxHpNow=h.stats.maxHp;h.hp=h.maxHpNow;h.phoenixLeft=h.stats.phoenix;h.keys=h.stats.startKey;
+    h.maxHpNow=h.stats.maxHp;h.hp=h.maxHpNow;h.phoenixLeft=h.stats.phoenix;h.keys=h.stats.startKey;h.mana=h.maxMana;h.skCd=[0,0];h.ward=0;h.frozen=0;
     const [bx,by]=rotPt(L.boss.x,L.boss.y,k);h.boss=makeEnemy('boss',bx,by,k);
     if(h.local){
       for(const s of L.enemies){const [ex,ey]=rotPt(s.x,s.y,k);G.enemies.push(makeEnemy(s.type,ex,ey,k));}
@@ -76,7 +76,7 @@ function showMenu(){
   const modes=[['2p','2 players + 2 bots',TOUCH?'Split screen, needs a keyboard':'Split screen on one keyboard'],['1p','1 player + 3 bots','You against three bots'],['online','Play online',online?'Host or join friends with a room code':(roomTried?'Open this page on claude.ai, signed in, to play online':'Checking for online play…')],['watch','Watch 4 bots','Spectate a full run']];
   const KINDS=[['race','Race','Four corners, medals, then duels'],['coop','Co-op','One big shared dungeon, endless floors'],['pvp','PvP','Same dungeon, everyone for themselves']];
   const intro={race:'Four heroes start in the corners of the dungeon. Rooms lock until you clear them, the boss gate needs two keys, and the order you kill your boss in decides your medal and your draft pick. After the last floor the standings become a bracket: Gold fights Wooden, Silver fights Bronze, and the winners meet in the final.',
-    coop:'One huge shared floor with four regions. Everyone starts in a different camp, so find each other. Slay the champions to open the boss gate, kill the boss together, then take the stairs down. Downed heroes get back up if a friend stands next to them for 3 seconds. It never ends: each floor is harder, and so are you.',
+    coop:'Every floor is a huge labyrinth. Everyone starts somewhere different: find each other, then find the boss arena. Its doors seal once you step in, and the stairs down lie behind it. Weapons drop with rarities and random stats, so gear up on the way. Downed heroes get back up if a friend stands next to them for 3 seconds. It never ends: each floor is harder, and so are you.',
     pvp:`The same big dungeon, but every hero is a rival. Monsters, champions and bosses score points, and so does knocking out another hero (you take a quarter of their gold). Fallen heroes come back after a few seconds. First to ${ADV_PVP_TARGET} points, or the best after floor ${ADV_PVP_FLOORS}, wins.`};
   const rules={race:`<li>Rooms with monsters lock behind you until they're cleared</li>
         <li>Each side room drops a key. Two keys open your boss gate</li>
@@ -84,9 +84,10 @@ function showMenu(){
         <li>Wooden is offered a <b style="color:#ff8a93">Blood Pact</b> and gets a <b style="color:#e056fd">skeleton key</b> next floor. Each costs 1 Debt: −20% max HP in duels</li>
         <li>Two Golds in a row put a bounty on you</li>`,
     coop:`<li>The map fills in as you explore it; champions, the boss and your friends are marked on it</li>
-        <li>Champions (mini-bosses) guard the boss gate. Slay them all and it opens for everyone</li>
+        <li>Find the boss arena in the maze. Champions in their own pits are optional, but drop rare weapons and mark the boss on your map</li>
+        <li>Bosses change their attacks as they weaken, enrage if the fight drags on, and punish standing still or hiding at range</li>
         <li>No friendly fire. A downed friend is revived by standing next to them for 3 s. If everyone is down at once, the run ends</li>
-        <li>After the boss, everyone heads for the stairs: when one hero arrives, the others have ${ADV_EXIT_CD} s. Then the camp shop</li>
+        <li>After the boss, the stairs behind its throne open: when one hero arrives, the others have ${ADV_EXIT_CD} s. Then the camp shop and smith</li>
         <li>Loot you knock out of monsters is yours alone. Score: monsters, champions, bosses and floors</li>`,
     pvp:`<li>Your attacks hurt other heroes (at half strength) as well as monsters</li>
         <li>Points: monster 1, elite 3, champion 10, boss 25, rival hero 15</li>
@@ -102,7 +103,8 @@ function showMenu(){
         ${TOUCH?'<li><b style="color:#4cc9f0">Touch</b>: left thumb moves, drag on the right side to look, hold <b>Attack</b> (slide while holding to aim), tap <b>Dash</b>, <b>II</b> pauses. Play in landscape</li>':''}
         <li><b style="color:${HERO_COLORS[0]}">Player 1</b>: ${SET.p1Scheme==='mouse'?`<kbd>${kl('p1','fwd')}</kbd><kbd>${kl('p1','left')}</kbd><kbd>${kl('p1','back')}</kbd><kbd>${kl('p1','right')}</kbd> move, mouse to aim (click the game to lock it), left click or <kbd>${kl('p1','atk')}</kbd> attack, right click or <kbd>${kl('p1','dash')}</kbd> dash`:`<kbd>${kl('p1','fwd')}</kbd><kbd>${kl('p1','back')}</kbd> move, <kbd>${kl('p1','left')}</kbd><kbd>${kl('p1','right')}</kbd> turn, <kbd>${kl('p1','sl')}</kbd><kbd>${kl('p1','sr')}</kbd> strafe, <kbd>${kl('p1','atk')}</kbd> attack, <kbd>${kl('p1','dash')}</kbd> dash`}</li>
         <li><b style="color:${HERO_COLORS[1]}">Player 2</b>: <kbd>${kl('p2','fwd')}</kbd><kbd>${kl('p2','back')}</kbd> move, <kbd>${kl('p2','left')}</kbd><kbd>${kl('p2','right')}</kbd> turn, <kbd>${kl('p2','sl')}</kbd><kbd>${kl('p2','sr')}</kbd> strafe, <kbd>${kl('p2','atk')}</kbd> attack, <kbd>${kl('p2','dash')}</kbd> dash</li>
-        <li>Solo or online, Player 2's keys work for you too. Gamepads: sticks move and turn, X attacks, A dashes</li>
+        <li><b>Skills, potions, backpack</b>: P1 <kbd>${kl('p1','sk1')}</kbd> <kbd>${kl('p1','sk2')}</kbd> skills (cost mana), <kbd>${kl('p1','pot1')}</kbd> health potion, <kbd>${kl('p1','pot2')}</kbd> mana potion, <kbd>${kl('p1','bag')}</kbd> or <kbd>B</kbd> backpack · P2 <kbd>${kl('p2','sk1')}</kbd> <kbd>${kl('p2','sk2')}</kbd> <kbd>${kl('p2','pot1')}</kbd> <kbd>${kl('p2','pot2')}</kbd> <kbd>${kl('p2','bag')}</kbd>${TOUCH?' · on touch, use the SKILL, HP, MP and backpack buttons':''}</li>
+        <li>Solo or online, Player 2's keys work for you too. Gamepads: sticks move and turn, X attacks, A dashes, Y and LB skills, B health potion, LT mana potion, Back opens the backpack</li>
         <li>${menuKind==='race'?"Shots go exactly where you aim. Monsters only take damage once you're inside their room":'Shots go exactly where you aim. Monsters notice you when you enter their room or come close'}</li>
         <li><kbd>Esc</kbd> pauses. Hold <kbd>Tab</kbd> to fast-forward while only bots play. Keys, mouse and sound are in Settings</li></ul></div>
       <div class="box"><h3>Rules</h3><ul>
@@ -268,10 +270,10 @@ function startDuel(){
   [[m.a,-1],[m.b,1]].forEach(([h,side])=>{
     Object.assign(h,{x:W/2+side*190,y:W/2,dead:false,finished:false,invuln:0,dashT:0,dashCdT:0,atkT:0.3,echoT:0,shadowT:0,swingT:0,jitterT:0,stuckT:0,flash:0,shake:0,fx:-side,fy:0,aim:side>0?Math.PI:0,cine:null,netCine:false,shots:[],seenSeq:-1});
     h.nx=h.x;h.ny=h.y;h.heading=h.camYaw=h.moveA=side>0?Math.PI:0;
-    h.swing=null;h.maxHpNow=duelHp(h);h.hp=h.maxHpNow;h.phoenixLeft=h.stats.phoenix;h.orbitDir=R()<0.5?1:-1;h.orbitFlipT=rand(1.5,3);
+    h.swing=null;h.maxHpNow=duelHp(h);h.hp=h.maxHpNow;h.phoenixLeft=h.stats.phoenix;h.mana=h.maxMana;h.skCd=[0,0];h.ward=0;h.frozen=0;h.orbitDir=R()<0.5?1:-1;h.orbitFlipT=rand(1.5,3);
   });
   if(G.net&&G.net.host)G.net.duelEp++;
-  Object.assign(G,{zones:[],projs:[],texts:[],nums:[],enemies:[],pickups:[],chests:[],runes:[],swings:[],booms:[],keyFx:[],banner:null,paused:false,hitStop:0});
+  Object.assign(G,{casts:[],hz:[],zones:[],projs:[],texts:[],nums:[],enemies:[],pickups:[],chests:[],runes:[],swings:[],booms:[],keyFx:[],banner:null,paused:false,hitStop:0});
   G.duel={m,a:m.a,b:m.b,t:0,ring:0,winner:null,loser:null,endT:-1,ep:G.net?G.net.duelEp:0,steal:0};
   Object.assign(G,{intro:SET.skipCine?null:{kind:'duel',t:0,dur:3},countdown:SET.skipCine?3:2,goT:0,phase:'duel'});closeOv();
 }
@@ -340,11 +342,14 @@ function shopOffers(h,rr){
   return out;
 }
 const ITEM_PRICE=[55,95,150];
-function shopPrices(h,st){return {potion:18,hp:25+10*(h.hpBuys||0),reroll:6+4*st.rr};}
+function shopPrices(h,st){return {potion:16,mana:14,hp:25+10*(h.hpBuys||0),reroll:6+4*st.rr,weapon:Math.round(45+18*G.floor)};}
 function shopOpts(h,st){
   const P=shopPrices(h,st),offers=shopOffers(h,st.rr);
-  return [{k:'potion',name:'Health potion',desc:`Auto-drunk below 35% HP on a floor, heals half. Held: ${h.potions}/3`,price:P.potion,ok:h.potions<3},
+  const wo=shopWeapon(h,st);
+  return [{k:'potion',name:'Health potion',desc:`Drink with ${keyLabel((h.ctrl==='p2'?SET.keys.p2:SET.keys.p1).pot1)}: heals 45%. Held: ${h.potions}/${POT_MAX}`,price:P.potion,ok:h.potions<POT_MAX},
+    {k:'mana',name:'Mana potion',desc:`Drink with ${keyLabel((h.ctrl==='p2'?SET.keys.p2:SET.keys.p1).pot2)}: restores 60% mana. Held: ${h.manaPots}/${POT_MAX}`,price:P.mana,ok:h.manaPots<POT_MAX},
     {k:'hp',name:'Vital tonic',desc:'+15 max HP for the rest of the game',price:P.hp,ok:true},
+    ...(wo?[{k:'weapon',w:wo,name:wo.name,desc:`${WRARITY[wo.rarity].n} weapon, item level ${wo.ilvl}${wo.aff.length?': '+wo.aff.map(a=>a.txt).join(', '):''}${wo.uniq?'. '+wo.desc:''}`,price:P.weapon+wo.rarity*30,ok:!st.wb,rar:Math.min(2,wo.rarity),wcol:WRARITY[wo.rarity].c}]:[]),
     ...offers.map((a,i)=>({k:'item',i,a,name:a.name,desc:a.desc,price:ITEM_PRICE[a.rarity],ok:!st.bought[i],rar:a.rarity})),
     {k:'reroll',name:'Reroll',desc:'New item offers',price:P.reroll,ok:true},
     {k:'done',name:'Done',desc:'Leave the shop',price:0,ok:true}];
@@ -363,9 +368,11 @@ function shopBuy(h,idx){
   if(o.k==='done'){st.done=true;}
   else{if(!o.ok||h.gold<o.price)return false;h.gold-=o.price;
     if(o.k==='potion')h.potions++;
+    else if(o.k==='mana')h.manaPots++;
+    else if(o.k==='weapon'){st.wb=true;gainWeapon(h,o.w);}
     else if(o.k==='hp'){h.bonusHp=(h.bonusHp||0)+15;h.hpBuys=(h.hpBuys||0)+1;recalc(h);}
     else if(o.k==='item'){st.bought[o.i]=true;giveArtifact(h,o.a);}
-    else if(o.k==='reroll'){st.rr++;st.bought=[false,false];}
+    else if(o.k==='reroll'){st.rr++;st.bought=[false,false];st.wb=false;}
     sfx(o.k==='reroll'?'ui':'coin',0.8);}
   if(G.net&&!G.net.host)G.net.sh={fl:G.floor,d:st.done?1:0,r:st.rr};
   return true;
@@ -373,14 +380,17 @@ function shopBuy(h,idx){
 function botShop(h){
   const st=G.shop.st[h.id],p=h.persona||PERSONAS.balanced,find=k=>shopOpts(h,st).findIndex(o=>o.k===k);
   const P=()=>shopPrices(h,st);
-  if(h.potions<1&&h.gold>=P().potion)shopBuy(h,find('potion'));
+  if(h.potions<2&&h.gold>=P().potion)shopBuy(h,find('potion'));
+  if(h.manaPots<2&&h.gold>=P().mana)shopBuy(h,find('mana'));
+  {const i=find('weapon');if(i>=0){const o=shopOpts(h,st)[i];if(o.ok&&h.gold>=o.price+20&&weaponPower(h,o.w)>weaponPower(h,h.weapon)*1.1)shopBuy(h,i);}}
   for(let pass=0;pass<2;pass++){
     const opts=shopOpts(h,st);let best=-1,bs=0;
     opts.forEach((o,i)=>{if(o.k!=='item'||!o.ok||h.gold<o.price)return;const sc=o.rar*10+(p.pref.includes(o.a.id)?8:0)+(o.a.cls?4:0)+(p===PERSONAS.looter?4:0);if(sc>bs&&(o.rar>=1||h.gold>o.price*2.5)){bs=sc;best=i;}});
     if(best>=0){shopBuy(h,best);continue;}
     if(pass===0&&h.gold>=100)shopBuy(h,find('reroll'));
   }
-  if(h.potions<2&&h.gold>=P().potion+25)shopBuy(h,find('potion'));
+  if(h.potions<3&&h.gold>=P().potion+25)shopBuy(h,find('potion'));
+  if(h.manaPots<3&&h.gold>=P().mana+25)shopBuy(h,find('mana'));
   if(h.gold>=P().hp+15)shopBuy(h,find('hp'));
   shopBuy(h,find('done'));
 }
@@ -397,17 +407,17 @@ function shopKey(k){
 }
 function renderShop(force){
   const S=G.shop;if(!S)return;
-  const sig=JSON.stringify(G.heroes.map(h=>[S.st[h.id].done,h.gold,S.st[h.id].sel,S.st[h.id].rr,S.st[h.id].bought,h.potions,h.bonusHp]));
+  const sig=JSON.stringify(G.heroes.map(h=>[S.st[h.id].done,h.gold,S.st[h.id].sel,S.st[h.id].rr,S.st[h.id].bought,h.potions,h.manaPots,h.bonusHp,S.st[h.id].wb]));
   if(!force&&sig===S.sig&&ov.querySelector('.shop'))return;S.sig=sig;
   const mine=G.heroes.filter(myShop);
   const panel=h=>{const st=S.st[h.id],opts=shopOpts(h,st),p2=h.ctrl==='p2',solo=mine.length===1;
     const keys=p2?'<kbd>←</kbd> <kbd>→</kbd> choose, <kbd>Enter</kbd> buy':(solo?'<kbd>A</kbd> <kbd>D</kbd> or arrows choose, <kbd>Space</kbd> buy':'<kbd>A</kbd> <kbd>D</kbd> choose, <kbd>Space</kbd> buy');
     return `<div class="box" style="flex:1;min-width:280px;border-color:${h.color}"><h3 style="color:${h.color}">${esc(h.name)} · ${h.gold} gold</h3>
-      <p class="hint" style="margin:0 0 6px">Level ${h.level} · ${h.potions} potion${h.potions===1?'':'s'} · ${Math.round(h.stats.maxHp)} max HP${st.done?' · <b>done</b>':''}</p>
-      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">${opts.map((o,i)=>{const can=!st.done&&(o.k==='done'||(o.ok&&h.gold>=o.price)),rc=o.rar!==undefined?RARITY[o.rar].c:(o.k==='done'?'#80ed99':'#9aa6bd');
+      <p class="hint" style="margin:0 0 6px">Level ${h.level} · ${h.potions} health / ${h.manaPots} mana potions · ${Math.round(h.stats.maxHp)} max HP · <span style="color:${WRARITY[h.weapon.rarity].c}">${esc(h.weapon.name)}</span>${st.done?' · <b>done</b>':''}</p>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">${opts.map((o,i)=>{const can=!st.done&&(o.k==='done'||(o.ok&&h.gold>=o.price)),rc=o.wcol||(o.rar!==undefined?RARITY[o.rar].c:(o.k==='done'?'#80ed99':'#9aa6bd'));
         return `<button class="art${!st.done&&i===st.sel?' sel':''}${o.k==='item'&&!o.ok?' taken':''}" data-h="${h.id}" data-i="${i}" style="border-color:${rc};min-width:0;min-height:0;padding:6px 8px;margin:0;width:auto;font-size:12px${can?'':';opacity:.55'}">
-          <div class="rar" style="color:${rc}">${o.rar!==undefined?RARITY[o.rar].n:(o.k==='done'?'':'Shop')}</div><div class="nm" style="font-size:14px">${esc(o.name)}</div><div class="ds" style="font-size:11px;line-height:1.25">${esc(o.desc)}</div>
-          <div class="by" style="color:#ffd166;margin-top:3px;position:static">${o.k==='done'?'':(o.k==='item'&&!o.ok?'Sold':o.price+' gold')}</div></button>`;}).join('')}</div>
+          <div class="rar" style="color:${rc}">${o.k==='weapon'?WRARITY[o.w.rarity].n+' weapon':o.rar!==undefined?RARITY[o.rar].n:(o.k==='done'?'':'Shop')}</div><div class="nm" style="font-size:14px">${esc(o.name)}</div><div class="ds" style="font-size:11px;line-height:1.25">${esc(o.desc)}</div>
+          <div class="by" style="color:#ffd166;margin-top:3px;position:static">${o.k==='done'?'':((o.k==='item'||o.k==='weapon')&&!o.ok?'Sold':o.price+' gold')}</div></button>`;}).join('')}</div>
       ${st.done?'':`<p class="prompt" style="color:${h.color}">${keys}, or click</p>`}</div>`;};
   const others=G.heroes.filter(h=>!myShop(h)).map(h=>`<span class="chip${S.st[h.id].done?' done':' now'}"><span class="dot" style="background:${h.color};margin:0"></span>${esc(h.name)} · ${S.st[h.id].done?'done':'shopping…'}</span>`).join('');
   openOv(`<div class="card shop"><h2>${G.adv?'Camp':'Shop'} after floor ${G.floor}</h2>
@@ -437,3 +447,6 @@ function actorShim(){
 }
 /* test hook for balance scripts: lets a headless check set up duels with chosen classes and items */
 window.FCT={makeHero,giveArtifact,rollItem,startDuel,ITEMS,CLASS_ITEMS,CURSED,CLASSES,ETYPES,shopBuy,shopOpts,gainXp};
+
+/* the camp smith: one weapon for your class each visit, a little better than the floor's drops */
+function shopWeapon(h,st){const rr=mulberry32(((G.seed>>>0)^(h.id*15485863+st.rr*32452843+G.floor*49979687))>>>0);return rollWeapon(h.cls,G.floor+1,0.35,rr);}

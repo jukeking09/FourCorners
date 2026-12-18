@@ -104,7 +104,8 @@ function heroState(h){
   const qs=G.QS[h.q];
   const f=(h.dead?1:0)|(h.dashT>0?2:0)|(h.finished?4:0)|(h.invuln>0?8:0)|(h.shadowT>0?16:0)|(h.swingT>0?32:0)|(h.cine?64:0);
   return [h.id,Math.round(h.x),Math.round(h.y),Math.round(h.heading*100),Math.ceil(Math.max(0,h.hp)),Math.round(h.maxHpNow),f,h.keys,h.debt,qs&&qs.locked?qs.locked.id:-1,
-    h.finished?Math.round(h.finishTime*10):0,G.phase==='race'?Math.round(progress(h)):0,h.artifacts.map(a=>a.id).join('.'),G.phase==='duel'||G.phase==='adv'?h.shots:0,Math.round(h.aim*100),G.floor,G.duel?G.duel.ep:-1,h.deaths,h.pacts,h.shortcuts,h.gold,h.level,h.bonusHp||0,h.potions,Math.round(h.xp*10)/10,h.hurtEvt&255,h.downed?1:0,Math.round((h.reviveT||0)*10),h.deathN||0,h.killedBy,h.lostGold||0,(h.reviveEvt||0)&255];
+    h.finished?Math.round(h.finishTime*10):0,G.phase==='race'?Math.round(progress(h)):0,h.artifacts.map(a=>a.id).join('.'),G.phase==='duel'||G.phase==='adv'?h.shots:0,Math.round(h.aim*100),G.floor,G.duel?G.duel.ep:-1,h.deaths,h.pacts,h.shortcuts,h.gold,h.level,h.bonusHp||0,h.potions,Math.round(h.xp*10)/10,h.hurtEvt&255,h.downed?1:0,Math.round((h.reviveT||0)*10),h.deathN||0,h.killedBy,h.lostGold||0,(h.reviveEvt||0)&255,
+    h.weapon?h.weapon.code:'',Math.round(h.mana||0),Math.round(h.maxMana||0),h.manaPots|0,(h.bag||[]).length,(h.drinkEvt||0)&255,h.drinkK==='mp'?1:0,h.ward>0?Math.ceil(h.ward):0,h.frozen>0?1:0,h.human?(h.bag||[]).map(w=>w.code).join(','):''];
 }
 function applyHeroState(h,st){
   const sameFloor=st[15]===G.floor,inDuel=(G.phase==='duel'||G.phase==='duelResult')&&G.duel&&(h===G.duel.a||h===G.duel.b)&&st[16]===G.duel.ep;
@@ -121,6 +122,9 @@ function applyHeroState(h,st){
   const lv=st.length>21?st[21]|0:h.level,bh=st.length>22?st[22]|0:h.bonusHp;
   if(st[12]!==h.artsKey||lv!==h.level||bh!==h.bonusHp){h.artsKey=st[12];h.level=lv;h.bonusHp=bh;const hp=h.hp,mh=h.maxHpNow;h.artifacts=st[12]?st[12].split('.').map(id=>ITEM_BY_ID[id]).filter(Boolean):[];h.stats=null;recalc(h);h.hp=hp;h.maxHpNow=mh;}
   h.aim=st[14]/100;h.deaths=st[17];h.pacts=st[18];h.shortcuts=st[19];
+  if(st.length>32){if(st[32]&&(!h.weapon||h.weapon.code!==st[32])){const w=weaponFromCode(st[32]);if(w){h.weapon=w;h.weaponEvt=(h.weaponEvt||0)+1;const hp=h.hp,mh=h.maxHpNow;recalc(h);h.hp=hp;h.maxHpNow=mh;}}
+    h.mana=st[33];h.maxMana=st[34];h.manaPots=st[35];h.bagN=st[36];if(st[37]!==h.drinkEvt){h.drinkEvt=st[37];h.drinkK=st[38]?'mp':'hp';}h.ward=st[39]||0;h.frozen=st[40]?0.2:0;
+    if(typeof st[41]==='string'&&st[41]!==h.bagKey){h.bagKey=st[41];h.bag=st[41]?st[41].split(',').map(weaponFromCode).filter(Boolean):[];}}
   if(inDuel&&G.phase==='duel'&&Array.isArray(st[13]))netShots(h,st[13]);
   if(G.phase==='adv'&&sameFloor&&Array.isArray(st[13]))netShots(h,st[13]);
 }
@@ -131,9 +135,15 @@ function netShot(h,type,a,hv){
   h.shots.push([h.shotSeq,TYPES.indexOf(type),Math.round(h.x),Math.round(h.y),Math.round(a*1000)/1000,Math.round(s.dmg*10)/10,Math.round(s.projSpeed),Math.round(s.range),s.pierce,Math.round(s.aoe),s.multishot,Math.round(s.arc*100)/100,Math.round(s.crit*100)/100,s.critMult,hv?1:0]);
   if(h.shots.length>(G.phase==='adv'?3:6))h.shots.shift();
 }
+function netSkill(h,slot,aim,dmg){
+  if(!G.net||(G.phase!=='duel'&&G.phase!=='adv')||!h.local)return;
+  h.shotSeq++;h.shots.push([h.shotSeq,20+slot,Math.round(h.x),Math.round(h.y),Math.round(aim.a*1000)/1000,Math.round(dmg*10)/10,Math.round(aim.tx),Math.round(aim.ty)]);
+  if(h.shots.length>(G.phase==='adv'?3:6))h.shots.shift();
+}
 function netShots(h,list){
   for(const r of list){
     if(r[0]<=h.seenSeq)continue;h.seenSeq=r[0];
+    if(r[1]>=20){if(SKILLS[h.cls]&&SKILLS[h.cls][r[1]-20])castSkill(h,r[1]-20,{x:r[2],y:r[3],a:r[4],dmg:r[5],tx:r[6],ty:r[7]},true);continue;}
     const type=TYPES[r[1]],s={dmg:r[5],projSpeed:r[6],range:r[7],pierce:r[8],aoe:r[9],multishot:r[10],arc:r[11],crit:r[12],critMult:r[13],lowHpDmg:0,bossDmg:0,lifesteal:0};
     const tg=heroTargets(h).filter(t=>t.local);
     h.aim=r[4];h.swingT=0.2;
@@ -157,6 +167,7 @@ function netApply(){
       h.gone=false;
       const st=Array.isArray(p.hs)?p.hs.find(s=>s&&s[0]===h.id):null;if(st)applyHeroState(h,st);
       if(G.phase==='adv'&&Array.isArray(p.ht)&&p.hf===G.floor)advApplyHits(h,h.owner,p.ht);
+      if(G.phase==='adv'&&Array.isArray(p.wc)&&p.hf===G.floor)for(const c of p.wc)if(Array.isArray(c)&&c[1]===h.id)advClaimWeapon(h,c[0]);
       if(G.phase==='draft'&&G.draft&&p.pk&&p.pk.fl===G.floor&&pickerOf(G.draft)===h&&p.pk.t===G.draft.turn&&p.pk.i>=0&&p.pk.i<G.draft.pool.length&&!G.draft.taken[p.pk.i])draftTake(p.pk.i);
       if(G.phase==='pact'&&G.pact&&G.pact.h===h&&!G.pact.d&&p.pa&&p.pa.fl===G.floor)pactDecide(!!p.pa.y);
       if(G.phase==='shop'&&G.shop&&p.sh&&p.sh.fl===G.floor&&p.sh.d)G.shop.st[h.id].done=true;
@@ -168,7 +179,7 @@ function netApply(){
   if(!hp){if(G.screen==='lobby'&&n.hostPeer){n.hostPeer=null;renderLobby();}return;}
   const first=!n.hostPeer;n.hostPeer=hpeer;n.hostGoneT=0;
   if(hp.gs)applyHostState(hp.gs);
-  if(G.phase==='adv'&&G.adv){if(hp.mo)advApplyMonsters(hp.mo);if(Array.isArray(hp.ev))advApplyEvents(hp.ev);}
+  if(G.phase==='adv'&&G.adv){if(hp.mo)advApplyMonsters(hp.mo);if(Array.isArray(hp.ev))advApplyEvents(hp.ev);if(hp.wl)advApplyWeapons(hp.wl);}
   if(first&&G.screen==='lobby')renderLobby();
   if(!n.started)return;
   for(const [peer,p] of n.peers){

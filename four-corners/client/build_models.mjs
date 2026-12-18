@@ -47,6 +47,8 @@ async function bundle(list,file){
 }
 
 const C=ADV+'/Characters/gltf',S=SK+'/Characters/gltf';
+const ONLY=process.argv[2]||'';
+if(ONLY!=='weapons'){
 await character(C+'/Knight.glb','knight.glb',['1H_Sword','Round_Shield','Knight_Helmet','Knight_Cape']);
 await character(C+'/Rogue_Hooded.glb','ranger.glb',['2H_Crossbow','Rogue_Cape']);
 await character(C+'/Mage.glb','mage.glb',['2H_Staff','Mage_Hat','Mage_Cape']);
@@ -59,3 +61,10 @@ const D=n=>DG+'/'+(fs.existsSync(DG+'/'+n+'.gltf.glb')?n+'.gltf.glb':n+'.glb');
 await bundle([['chest',D('chest')],['chest_gold',D('chest_gold')],['torch_mounted',D('torch_mounted')],['torch_stand',D('torch')],['barrel',D('barrel_small')],['crate',D('box_small')],['crates',D('crates_stacked')],['keg',D('keg')],
   ['banner_red',D('banner_patternA_red')],['banner_blue',D('banner_patternB_blue')],['banner_green',D('banner_patternC_green')],['candles',D('candle_triple')],['rubble',D('rubble_half')],['coins',D('coin_stack_small')],['pillar',D('pillar_decorated')],['column',D('column')],['pillar_plain',D('pillar')],['banner_yellow',D('banner_patternB_yellow')],['banner_white',D('banner_patternC_white')],['banner_purple_red',D('banner_triple_red')],['banner_shield',D('banner_shield_blue')],['banner_shield_y',D('banner_shield_yellow')],['banner_thin_white',D('banner_thin_white')],['sword_shield',D('sword_shield')],['sword_shield_gold',D('sword_shield_gold')],['shelves',D('shelves')],['shelf_candles',D('shelf_small_candles')],['candle_lit',D('candle_lit')],['candle_melted',D('candle_melted')],['table_deco',D('table_small_decorated_A')],['coins_large',D('coin_stack_large')],['rubble_large',D('rubble_large')],['barrel_large',D('barrel_large')],['trunk',D('trunk_small_A')],['bottles',D('bottle_A_green')],['keyring',D('keyring_hanging')],['barrel_stack',D('barrel_small_stack')],['key',D('key')],['bookcase',D('shelf_large')],['table_med',D('table_medium_decorated_A')],['table_long',D('table_long_decorated_A')],['chair',D('chair')],['bed',D('bed_floor')],['box_stacked',D('box_stacked')],['barrel_deco',D('barrel_large_decorated')],['candle_thin',D('candle_thin_lit')],['trunk_large',D('trunk_large_A')],['coins_med',D('coin_stack_medium')],['grate',D('floor_tile_big_grate')],['plate_food',D('plate_food_A')],['sword_shield_broken',D('sword_shield_broken')],['barrier',D('barrier_half')],['bottle_b',D('bottle_B_brown')],['stool',D('stool')],
   ['w_blade',SK+'/Assets/gltf/Skeleton_Blade.gltf'],['w_crossbow',SK+'/Assets/gltf/Skeleton_Crossbow.gltf'],['w_axe',SK+'/Assets/gltf/Skeleton_Axe.gltf'],['w_staff',SK+'/Assets/gltf/Skeleton_Staff.gltf']],'props.glb');
+}
+/* held weapons: every weapon, shield and book of the Adventurers pack, keyed by file name (h.weapon.key), plus the skeleton weapons */
+const WG=ADV+'/Assets/gltf';
+const WEAP=fs.readdirSync(WG).filter(f=>f.endsWith('.gltf')&&!/^(mug|arrow|quiver|smokebomb)/.test(f)).map(f=>[f.slice(0,-5),WG+'/'+f]);
+for(const k of ['Blade','Axe','Staff','Crossbow','Shield_Large_A','Shield_Small_A'])if(fs.existsSync(SK+'/Assets/gltf/Skeleton_'+k+'.gltf'))WEAP.push(['skeleton_'+k.toLowerCase(),SK+'/Assets/gltf/Skeleton_'+k+'.gltf']);
+await bundle(WEAP,'weapons.glb');
+
