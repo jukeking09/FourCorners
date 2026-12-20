@@ -26,8 +26,9 @@ function showSettings(back){
     <div class="cols" style="margin-top:0">
       <div class="box"><h3>Sound</h3>${range('vol','Master',0,1,0.05,SET.vol,pct)}${range('music','Music',0,1,0.05,SET.music,pct)}${range('sfx','Effects',0,1,0.05,SET.sfx,pct)}</div>
       <div class="box"><h3>Display</h3>
-        <div class="setrow"><span>Render quality</span><div class="seg">${[[2,'High'],[3,'Balanced'],[4,'Fast']].map(([v,l])=>`<button class="btn${SET.pixel===v?' on':''}" data-px="${v}">${l}</button>`).join('')}</div><span></span></div>
-        ${range('cam','Camera distance',0.8,1.5,0.05,SET.camDist,pct)}${tog('skipCine','Skip cutscenes')}${tog('dmgNums','Damage numbers')}${tog('shake','Screen shake')}${MOBILE?'':tog('shadows','Real-time shadows (slower)')}${tog('fx','Glow and color effects')}${tog('autoPot','Auto-drink health potions')}${tog('autoEquip','Auto-equip better weapons')}</div>
+        <div class="setrow"><span>Graphics quality</span><div class="seg">${GFX_TIERS.map(v=>`<button class="btn${SET.gfx===v?' on':''}" data-gfx="${v}">${v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</div><span></span></div>
+        <p class="hint" style="margin:2px 0 8px;display:block">${{low:'Fastest: baked lighting, flowing water, light particles. Best for phones.',medium:'Glow, colour grading, mist, torch lights, edge wear and translucency.',high:'Adds soft shadows, parallax stone, raymarched light shafts and ambient occlusion.',ultra:'Adds Poisson-disc soft shadows, water reflections, deeper parallax and more detail.'}[SET.gfx]}${GFX_CAP<GFX_TIERS.indexOf(SET.gfx)?' Lowered to '+GFX_TIERS[gfxI()]+' for this session because frames were slow.':''}</p>
+        ${range('cam','Camera distance',0.8,1.5,0.05,SET.camDist,pct)}${tog('skipCine','Skip cutscenes')}${tog('dmgNums','Damage numbers')}${tog('shake','Screen shake')}${tog('autoPot','Auto-drink health potions')}${tog('autoEquip','Auto-equip better weapons')}</div>
     </div>
     <div class="box"><h3>Controls</h3>
       <div class="setrow"><span>Player 1 style</span><div class="seg"><button class="btn${mouse?' on':''}" data-sch="mouse">Mouse and keyboard</button><button class="btn${!mouse?' on':''}" data-sch="keys">Keyboard only</button></div><span></span></div>
@@ -40,7 +41,7 @@ function showSettings(back){
   const card=ov.querySelector('.card');if(card)card.scrollTop=scroll;
   const fmts={vol:pct,music:pct,sfx:pct,cam:pct,sens:v=>(+v).toFixed(2)+'×'},keysOf={vol:'vol',music:'music',sfx:'sfx',cam:'camDist',sens:'sens'};
   for(const id in keysOf){const el=ov.querySelector('#'+id);el.oninput=()=>{SET[keysOf[id]]=+el.value;ov.querySelector('#'+id+'o').textContent=fmts[id](+el.value);applyVolumes();saveSettings();};}
-  ov.querySelectorAll('[data-px]').forEach(b=>b.onclick=()=>{SET.pixel=+b.dataset.px;saveSettings();resize();showSettings(back);});
+  ov.querySelectorAll('[data-gfx]').forEach(b=>b.onclick=()=>{SET.gfx=b.dataset.gfx;GFX_CAP=3;DYN.scale=1;saveSettings();gfxApply();showSettings(back);});
   ov.querySelectorAll('[data-sch]').forEach(b=>b.onclick=()=>{SET.p1Scheme=b.dataset.sch;saveSettings();showSettings(back);});
   ov.querySelectorAll('[data-tog]').forEach(b=>b.onclick=()=>{SET[b.dataset.tog]=!SET[b.dataset.tog];saveSettings();showSettings(back);});
   ov.querySelectorAll('.key').forEach(b=>b.onclick=()=>{remapTarget={p:b.dataset.p,a:b.dataset.a};showSettings(back);});

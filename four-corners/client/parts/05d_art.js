@@ -99,7 +99,7 @@ const SHAFT_FS=`uniform float uT;varying vec2 vUv;varying vec3 vC;varying float 
 void main(){float e=sin(3.14159*vUv.x);e*=e;float v=smoothstep(0.0,0.12,vUv.y)*pow(1.0-vUv.y,1.4);
   float st=0.75+0.25*sin(vUv.x*23.0+uT*0.6)*sin(vUv.x*9.0-uT*0.4+vUv.y*3.0);
   float f=smoothstep(1.2,4.0,vD);gl_FragColor=vec4(vC*e*v*st*f*0.55,1.0);}`;
-function artShafts(list){
+function artShafts(list){ART.shaftList=list;
   if(ART.shafts){for(const m of [ART.shafts,ART.shaftPools])if(m){if(m.parent)m.parent.remove(m);m.geometry.dispose();m.material.dispose();}ART.shafts=ART.shaftPools=null;}
   if(!list.length||MOBILE)return;
   const n=list.length,mat=new THREE.ShaderMaterial({uniforms:{uT:{value:0},uDir:{value:new THREE.Vector3(0.28,1,0.16)}},vertexShader:SHAFT_VS,fragmentShader:SHAFT_FS,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide});
@@ -120,8 +120,10 @@ function artBuildLevel(kind){
       const c=u.cells[Math.floor(rr()*u.cells.length)],gx=c%L.GW,gy=(c/L.GW)|0;
       list.push({x:big?u.x*S:gx*CELL+2.5+rr()*4,z:big?u.y*S:gy*CELL+2.5+rr()*4,w:big?2.2:1.3+rr()*0.9,h:big?10:8,c:big?(u.kind==='boss'?'#a8583a':'#7a6a9a'):(rr()<0.7?'#7d93c4':'#c8a070'),k:big?0.55:0.8+rr()*0.4});}}
   else if(kind==='arena')list.push({x:N/2,z:N/2,w:3.2,h:10,c:'#c49a6a',k:0.9});
+  if(kind==='adv')list.push(...gfxCourtShafts());
   artShafts(list);
   if(kind==='adv'&&G.layout&&G.layout.stairs)artStairs(G.layout.stairs);
+  gfxBuildLevel(kind);
 }
 
 /* ---------- descending staircase (adv): a pit cut into the floor with steps into the dark ---------- */

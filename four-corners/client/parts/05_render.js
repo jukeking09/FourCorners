@@ -162,7 +162,7 @@ function init3D(){
   orbitCam=new THREE.PerspectiveCamera(50,1,0.1,200);
   for(let i=0;i<4;i++)cams.push(new THREE.PerspectiveCamera(60,1,0.05,60));
   teamRing=new THREE.InstancedMesh(new THREE.RingGeometry(0.7,0.86,32),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.22,depthWrite:false,fog:false,blending:THREE.AdditiveBlending}),8);teamRing.count=0;teamRing.frustumCulled=false;scene.add(teamRing);
-  initFxPools();initFX();artInit();window.__fcR=renderer;window.__fcD={get sun(){return sun},get hemi(){return hemi},heroLights,RIM,get grade(){return gradeFx},get bloom(){return bloomFx},get paint(){return paintPass},OTS,get scene(){return scene},MOOD,get comp(){return composer},cams};
+  initFxPools();initFX();artInit();gfxInit();window.__fcR=renderer;window.__fcD={get sun(){return sun},get hemi(){return hemi},heroLights,RIM,get grade(){return gradeFx},get bloom(){return bloomFx},get paint(){return paintPass},OTS,get scene(){return scene},MOOD,get comp(){return composer},cams};
 }
 /* soft additive glow ball: bright in the middle, fading to nothing at the silhouette (no hard-edged discs) */
 const GLOW_VS=`varying vec3 vN;varying vec3 vV;varying vec3 vC;void main(){vec4 p=vec4(position,1.0);vec3 n=normal;
@@ -354,9 +354,10 @@ function wallTex(style){
 }
 /* all visible wall faces merged into one mesh: world-space uvs (bricks run on across tiles), baked AO in vertex colours, cap ledge + plinth */
 function buildWallGeo(list,kind,F,skip){
-  const pos=[],nor=[],uv=[],col=[],base=new THREE.Color(),c=new THREE.Color(),rnd=mulberry32(9),isWall=(x,y)=>x>=0&&y>=0&&x<N&&y<N&&grid[y*N+x]===1;
+  const pos=[],nor=[],uv=[],col=[],wear=[],base=new THREE.Color(),c=new THREE.Color(),rnd=mulberry32(9),isWall=(x,y)=>x>=0&&y>=0&&x<N&&y<N&&grid[y*N+x]===1;let wL=0,wR=0;
+  /* wear: per-vertex distance-to-convex-edge channels (left / right end of a face), used by the edge-wear shader */
   const quad=(o,U,V,n,uvf,cf)=>{const P4=[[0,0],[1,0],[1,1],[0,1]],vs=P4.map(([a,b])=>[o[0]+U[0]*a+V[0]*b,o[1]+U[1]*a+V[1]*b,o[2]+U[2]*a+V[2]*b]);
-    for(const i of [0,1,2,0,2,3]){const p=vs[i];pos.push(p[0],p[1],p[2]);nor.push(n[0],n[1],n[2]);const t=uvf(p,P4[i]);uv.push(t[0],t[1]);const k=cf(p);col.push(c.r*k,c.g*k,c.b*k);}};
+    for(const i of [0,1,2,0,2,3]){const p=vs[i];pos.push(p[0],p[1],p[2]);nor.push(n[0],n[1],n[2]);const t=uvf(p,P4[i]);uv.push(t[0],t[1]);const k=cf(p);col.push(c.r*k,c.g*k,c.b*k);wear.push(wL*(1-P4[i][0]),wR*P4[i][0]);}};
   const along=(p,n)=>n[0]!==0?(n[0]>0?-p[2]:p[2]):(n[2]>0?p[0]:-p[0]);
   const sideUV=(n)=>(p)=>[along(p,n)/2,0.252+0.745*Math.min(1,p[1]/WALL_H)];
   const capUV=(p,ab)=>[p[0]/2,0.01+0.23*ab[1]];
@@ -373,7 +374,8 @@ function buildWallGeo(list,kind,F,skip){
     c.copy(base).multiplyScalar(0.82);quad([x,WALL_H,y+1],[1,0,0],[0,0,-1],[0,1,0],capUV,()=>1);
     for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=N||ny>=N||isWall(nx,ny))continue;
       const n=[dx,0,dy],U=[n[2],0,-n[0]],ox=x+0.5+dx*0.5-U[0]*0.5,oz=y+0.5+dy*0.5-U[2]*0.5;
-      c.copy(base);quad([ox,0,oz],U,[0,0.33,0],n,sideUV(n),ao);quad([ox,0.33,oz],U,[0,WALL_H-0.33,0],n,sideUV(n),ao);
+      wL=isWall(x-U[0],y-U[2])?0:1;wR=isWall(x+U[0],y+U[2])?0:1;
+      c.copy(base);quad([ox,0,oz],U,[0,0.33,0],n,sideUV(n),ao);quad([ox,0.33,oz],U,[0,WALL_H-0.33,0],n,sideUV(n),ao);wL=wR=0;
       /* ledge under the cap and a low plinth, slightly wider than the face so corners close */
       const fx=x+0.5+dx*0.5,fz=y+0.5+dy*0.5,o1=0.07,o2=0.045,ux=Math.abs(U[0]),uz=Math.abs(U[2]);
       /* stretch past the tile only at outer corners (and only for x-facing faces) so ledges never overlap in the same plane */
@@ -383,7 +385,7 @@ function buildWallGeo(list,kind,F,skip){
       c.copy(base).multiplyScalar(0.42);strip(o2,0,dx?0.105:0.1);
     }
   }
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeBoundingSphere();return g;
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setAttribute('fcWear',new THREE.Float32BufferAttribute(wear,2));g.computeBoundingSphere();return g;
 }
 let glowTexC=null;
 function glowTex(){if(!glowTexC){const c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d'),gr=g.createRadialGradient(16,16,0,16,16,16);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(0.35,'rgba(255,255,255,.45)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,32,32);glowTexC=new THREE.CanvasTexture(c);glowTexC.colorSpace=THREE.SRGBColorSpace;}return glowTexC;}
@@ -400,8 +402,12 @@ function instAt(geo,mat,items,tint){if(MERGE_SINK&&(mat===MAT.model||mat===ASSET
 function instAt1(geo,mat,items,tint,grp){const m=new THREE.InstancedMesh(geo,mat,Math.max(1,items.length));
   items.forEach((p,i)=>{dummy.position.set(p.x,p.y||0,p.z);dummy.rotation.set(0,p.rot||0,0);if(p.s)dummy.scale.set(p.s[0],p.s[1],p.s[2]);else dummy.scale.setScalar(p.k||1);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);if(tint)m.setColorAt(i,p.c||tint);});
   m.count=items.length;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;m.castShadow=m.receiveShadow=true;grp.add(m);return m;}
-function build3D(kind){
-  if(!renderer)return;
+function build3D(kind){const _t0=performance.now();
+  /* race and arena props are merged per quadrant like the labyrinth's chunks (one draw per quadrant and material instead of one per prop kind) */
+  if(kind!=='adv'&&renderer)MERGE_SINK=[];
+  try{build3DInner(kind);}finally{if(kind!=='adv'&&MERGE_SINK){const s=MERGE_SINK;MERGE_SINK=null;if(renderer)advFlushMerge(s);}GFX.build3DMs=performance.now()-_t0;}}
+function build3DInner(kind){
+  if(!renderer)return;GFX.waters=[];
   levelGroup.traverse(o=>{if(o.userData.own){if(o.geometry)o.geometry.dispose();if(o.material){if(o.material.map)o.material.map.dispose();if(o.material.emissiveMap)o.material.emissiveMap.dispose();o.material.dispose();}}if(o.userData.ownMat&&o.material){if(o.material.map)o.material.map.dispose();o.material.dispose();}if(o.userData.ownGeo&&o.geometry)o.geometry.dispose();if(o.isInstancedMesh&&o.dispose)o.dispose();});
   if(levelGroup.userData.wmat){levelGroup.userData.wmat.dispose();levelGroup.userData.wmat=null;}
   for(const k of ['fmats','wmats','ftex'])if(levelGroup.userData[k]){for(const m of levelGroup.userData[k])m.dispose();levelGroup.userData[k]=null;}
@@ -416,7 +422,7 @@ function build3D(kind){
   const [ftex,etex]=floorTexture(kind,F,L);
   const wet=L.fdeco==='puddle'||L.fdeco==='frost'||L.pat==='checker';
   const fmat=litMat({map:ftex,bumpMap:detailTex(L.pat),bumpScale:2.2,roughness:wet?0.95:0.84,metalness:0});if(!MOBILE&&wet)fmat.roughnessMap=roughTex(L.pat);
-  fmat.onBeforeCompile=detailHook;fmat.customProgramCacheKey=()=>'floorDetail';
+  gfxFloorMat(fmat);
   if(etex){fmat.emissiveMap=etex;fmat.emissive=new THREE.Color(0xffffff);fmat.emissiveIntensity=1.4;}
   const fm=new THREE.Mesh(new THREE.PlaneGeometry(N,N),fmat);fm.receiveShadow=true;
   fm.rotation.x=-Math.PI/2;fm.position.set(N/2,0,N/2);fm.userData.own=true;levelGroup.add(fm);
@@ -425,7 +431,7 @@ function build3D(kind){
   /* lone wall tiles inside rooms become carved pillars */
   const pillars=[],skip=new Set();
   if(assetsReady&&ASSET.prop.column)for(const [x,y] of list)if(!isW(x-1,y)&&!isW(x+1,y)&&!isW(x,y-1)&&!isW(x,y+1)&&x>0&&y>0&&x<N-1&&y<N-1){skip.add(y*N+x);pillars.push({x:x+0.5,z:y+0.5});tallT[y*N+x]=1;}
-  const wt=wallTex(L.wall),wmat=litMat({map:wt,bumpMap:wt,bumpScale:2.2,vertexColors:true,roughness:0.92});wmat.userData.keepMap=true;
+  const wt=wallTex(L.wall),wmat=gfxWallMat(litMat({map:wt,bumpMap:wt,bumpScale:2.2,vertexColors:true,roughness:0.92}));wmat.userData.keepMap=true;
   for(let q=0;q<4;q++){const wm=new THREE.Mesh(buildWallGeo(list.filter(([x,y])=>quadOf(x,y)===q),kind,F,skip),wmat);wm.userData.ownGeo=true;wm.castShadow=wm.receiveShadow=true;qGroups[q].add(wm);}
   levelGroup.userData.wmat=wmat;
   const stoneTint=new THREE.Color(F.wall).lerp(new THREE.Color(0xffffff),0.55);
@@ -545,8 +551,7 @@ function decorateRooms(F,L,isW,isD,free,fi){
     else{const b=baked(key,+size);if(b)instAt(b.geo,b.mat,items);}}
   if(rugs.length){const m=litMat({map:rugTex(),color:new THREE.Color(grimHex(F.carpet,0.5,0.7)).lerp(_white,0.15),roughness:0.95,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
     instAt(new THREE.PlaneGeometry(3.4,4.6).rotateX(-Math.PI/2).translate(0,0.006,0),m,rugs);}
-  if(waters.length){const m=litMat({color:new THREE.Color(F.slab[1]).lerp(new THREE.Color('#1d5a60'),0.7),transparent:true,opacity:0.62,roughness:0.08,metalness:0.25,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
-    for(const w of waters)instAt(new THREE.PlaneGeometry(7,7).rotateX(-Math.PI/2).translate(0,0.035,0),m,[w]);}
+  if(waters.length){const c='#'+new THREE.Color(F.slab[1]).lerp(new THREE.Color('#1d5a60'),0.7).getHexString();for(const w of waters)GFX.waters.push({x:w.x,z:w.z,w:7,h:7,c});}
   if(glows.length){const m=new THREE.MeshBasicMaterial({map:glowTex(),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false});
     instAt(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2).translate(0,0.02,0),m,glows.map(g=>({...g,k:2.2,c:tmpC.set(g.c).multiplyScalar(0.32).clone()})),new THREE.Color(1,1,1));}
 }
@@ -727,7 +732,7 @@ function sync(dt,now){
   });
   for(let i=G.heroes.length;i<4;i++)heroLights[i].visible=false;
   teamRing.count=ringN;teamRing.instanceMatrix.needsUpdate=true;if(teamRing.instanceColor)teamRing.instanceColor.needsUpdate=true;
-  const camPos=camUse,near=(x,z,r)=>{for(const p of camPos)if((p.x-x)**2+(p.z-z)**2<r*r)return true;return G.intro&&G.intro.kind==='floor';};
+  const camPos=camUse,near=(x,z,r)=>{for(const p of camPos)if((p.x-x)**2+(p.z-z)**2<r*r)return true;return !!(G.intro&&G.intro.kind==='floor');};
   const fl=clamp(G.floor-1,0,FLOORS.length-1);let trails=0;
   for(const e of G.enemies){
     if(!e.mesh){if(e.dead)continue;if(G.mapKind==='adv'&&!near(e.x*S,e.y*S,26))continue;e.s0=e.minionOf?0.75:1;e.yaw=R()*Math.PI*2;
@@ -748,8 +753,8 @@ function sync(dt,now){
     const blink=Math.floor(now*14)%2===0,tele=(e.tele>0||(e.warn&&e.active));
     /* taking damage: event counter when present, else the hit flash starting */
     let hurt=false;if(a){if(e.hurtEvt!==undefined){if(a.hurtSeen!==undefined&&a.hurtSeen!==e.hurtEvt)hurt=true;a.hurtSeen=e.hurtEvt;}else{hurt=e.hitFlash>0&&!a.hitSeen;}a.hitSeen=e.hitFlash>0;}
-    if(a){const vis=near(e.x*S,e.y*S,G.mapKind==="arena"?30:(MOBILE?12:(G.mapKind==='adv'?20:15)));e.mesh.visible=vis;
-      if(vis&&a.acc.length){let md=1e9;for(const q of camPos){const dd=(q.x-e.x*S)**2+(q.z-e.y*S)**2;if(dd<md)md=dd;}const far=md>(e.type==='boss'||e.mini?400:160);if(a.accFar!==far){a.accFar=far;for(const m of a.acc)m.visible=!far;}}if(vis&&SHADOWS){let cs=false;for(const q of camPos)if((q.x-e.x*S)**2+(q.z-e.y*S)**2<110)cs=true;setCast(a,cs);}e.mesh.position.set(e.x*S,(e.air>0?e.air:0)*(0.9+0.25*(e.scale||1)),e.y*S);
+    if(a){/* monsters are drawn out to just inside the fog (Low: a little closer) */const lowT=gfxI()===0,vis=near(e.x*S,e.y*S,G.mapKind==="arena"?30:(G.mapKind==='adv'?(lowT?18:25):(lowT?16:22)));e.mesh.visible=vis;
+      if(vis&&a.acc.length){let md=1e9;for(const q of camPos){const dd=(q.x-e.x*S)**2+(q.z-e.y*S)**2;if(dd<md)md=dd;}const far=md>(e.type==='boss'||e.mini?400:(lowT?42:160));if(a.accFar!==far){a.accFar=far;for(const m of a.acc)m.visible=!far;}}if(vis&&SHADOWS){let cs=false;for(const q of camPos)if((q.x-e.x*S)**2+(q.z-e.y*S)**2<110)cs=true;setCast(a,cs);}e.mesh.position.set(e.x*S,(e.air>0?e.air:0)*(0.9+0.25*(e.scale||1)),e.y*S);
       if(e.spin>0){a.spinY=(a.spinY||0)+dt*16;}else a.spinY=0;e.mesh.rotation.y=Math.PI/2-e.yaw+a.spinY;
       if(e.blockEvt!==undefined){if(a.blockSeen!==undefined&&a.blockSeen!==e.blockEvt){const fx2=e.x*S+Math.cos(e.yaw)*0.35*(e.scale||1),fz2=e.y*S+Math.sin(e.yaw)*0.35*(e.scale||1);sparkFx(fx2,fz2,0.5*(e.scale||1),'#cfe6ff',12,2.4,{life:0.25,len:0.8});flashFx(fx2,fz2,0.5*(e.scale||1),'#bfe0ff',0.3,0.12);hurt=false;a.hitT=0;a.hitS=0.25;}a.blockSeen=e.blockEvt;}
       if(e.daze>0&&R()<dt*8)sparkFx(e.x*S,e.y*S,0.72*(e.scale||1)+0.15,'#ffe08a',1,0.4,{g:-0.5,up:0.4,life:0.4,len:0.4});
@@ -956,6 +961,7 @@ function render3D(dt){
   });
   camUse=vs.filter(v=>!v.orbit).map(v=>v.cam.position);
   if(G.mapKind==='adv')advMoodStep(vs,dt);
+  gfxFrame(vs,dt);
   renderer.toneMappingExposure=1.6;
   if(SET.fx&&composer){vigFx.blendMode.opacity.value=vs.length>1?0.35:1;viewsPass.vs=vs;composer.render(dt);}
   else drawViews(null,vs);

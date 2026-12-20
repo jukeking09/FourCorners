@@ -48,11 +48,12 @@ async function loadAssets(onProgress){
 }
 /* character material: painted look plus a rim light (backlit edge) shared by every actor through one uniform */
 const RIM={value:new THREE.Color(0x9ec5ff)};
-function rimHook(sh){sh.uniforms.uRim=(this&&this.userData&&this.userData.rim)||RIM;sh.fragmentShader='uniform vec3 uRim;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+GRIM_GLSL(0.6,0.8)).replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n{float rf=1.0-clamp(dot(normalize(normal),normalize(vViewPosition)),0.0,1.0);totalEmissiveRadiance+=uRim*(rf*rf*rf)*1.4;}');}
+function rimHook(sh){sh.uniforms.uRim=(this&&this.userData&&this.userData.rim)||RIM;sh.fragmentShader='uniform vec3 uRim;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+GRIM_GLSL(0.6,0.8)).replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n{float rf=1.0-clamp(dot(normalize(normal),normalize(vViewPosition)),0.0,1.0);totalEmissiveRadiance+=uRim*(rf*rf*rf)*1.4;}');gfxPatch(sh,GFX_CHARF,this);}
+const GFX_CHARF={gi:2,sss:'skin'};
 function charMat(m){const t=m.map;if(t){t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestMipmapLinearFilter;}
   const mat=litMat({map:t||null,color:t?0xffffff:(m.color||0xffffff),roughness:0.62,metalness:0.08});addRim(mat);return mat;}
 function addRim(mat){mat.onBeforeCompile=rimHook;mat.customProgramCacheKey=rimKey;return mat;}
-function rimKey(){return 'rim2';}
+function rimKey(){return 'rim2|'+gfxKey(GFX_CHARF);}
 function cloneCharMat(src){const m=src.clone();m.userData={rim:{value:RIM.value.clone()}};m.onBeforeCompile=rimHook;m.customProgramCacheKey=rimKey;return m;}
 /* actor kinds: model file, rig (which clip set), height in world units, weapon prop for the right hand */
 const ACTOR={

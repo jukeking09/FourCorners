@@ -60,7 +60,7 @@ function build3DAdvInner(L,RF,RL,RM,F,LK,M){
   const regAt=(x,y)=>L.regC[Math.min(L.GW-1,(y/CELL)|0)*L.GW+Math.min(L.GW-1,(x/CELL)|0)];
   /* floor */
   const [ftex,etex]=advFloorTexture(RF,RL);ftex.userData={};
-  const fmats=RL.map(Lk=>{const wet=Lk.fdeco==='puddle'||Lk.fdeco==='frost'||Lk.pat==='checker';const m=litMat({map:ftex,bumpMap:detailTex(Lk.pat),bumpScale:2.2,roughness:wet?0.95:0.84,metalness:0});if(!MOBILE&&wet)m.roughnessMap=roughTex(Lk.pat);m.onBeforeCompile=detailHook;m.customProgramCacheKey=()=>'floorDetail';m.emissiveMap=etex;m.emissive=new THREE.Color(0xffffff);m.emissiveIntensity=1.4;return m;});
+  const fmats=RL.map(Lk=>{const wet=Lk.fdeco==='puddle'||Lk.fdeco==='frost'||Lk.pat==='checker';const m=litMat({map:ftex,bumpMap:detailTex(Lk.pat),bumpScale:2.2,roughness:wet?0.95:0.84,metalness:0});if(!MOBILE&&wet)m.roughnessMap=roughTex(Lk.pat);gfxFloorMat(m);m.emissiveMap=etex;m.emissive=new THREE.Color(0xffffff);m.emissiveIntensity=1.4;return m;});
   const buckets=new Map(),stS=L.stairs?stairTiles(L.stairs).set:null;
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){if(grid[y*N+x]===1||(stS&&stS.has(y*N+x)))continue;const k=chunkOf(x+0.5,y+0.5)*4+regAt(x,y);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push([x,y]);}
   for(const [k,tiles] of buckets){const m=new THREE.Mesh(advFloorGeo(tiles),fmats[k%4]);m.receiveShadow=true;m.userData.ownGeo=true;qGroups[(k/4)|0].add(m);}
@@ -69,8 +69,8 @@ function build3DAdvInner(L,RF,RL,RM,F,LK,M){
   const list=[];for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(grid[y*N+x]===1&&nearFloor(x,y))list.push([x,y]);
   const isW=(x,y)=>x>=0&&y>=0&&x<N&&y<N&&grid[y*N+x]===1,doorSet=new Set(G.doorTiles.map(d=>d.t)),isD=(x,y)=>x>=0&&y>=0&&x<N&&y<N&&doorSet.has(y*N+x);
   const pillars=[],skip=new Set();
-  if(assetsReady&&ASSET.prop.column)for(const [x,y] of list)if(!isW(x-1,y)&&!isW(x+1,y)&&!isW(x,y-1)&&!isW(x,y+1)&&x>0&&y>0&&x<N-1&&y<N-1&&!isD(x,y)){skip.add(y*N+x);pillars.push({x:x+0.5,z:y+0.5,r:regAt(x,y)});tallT[y*N+x]=1;}
-  const wmats=RL.map(Lk=>{const wt=wallTex(Lk.wall),m=litMat({map:wt,bumpMap:wt,bumpScale:2.2,vertexColors:true,roughness:0.92});m.userData.keepMap=true;return m;});
+  if(assetsReady&&ASSET.prop.column)for(const [x,y] of list)if(!isW(x-1,y)&&!isW(x+1,y)&&!isW(x,y-1)&&!isW(x,y+1)&&x>0&&y>0&&x<N-1&&y<N-1&&!isD(x,y)){skip.add(y*N+x);tallT[y*N+x]=1;/* courtyard pillars become fractal trees (gfx pass) */if(!gfxCourtTile(x,y))pillars.push({x:x+0.5,z:y+0.5,r:regAt(x,y)});}
+  const wmats=RL.map(Lk=>{const wt=wallTex(Lk.wall),m=gfxWallMat(litMat({map:wt,bumpMap:wt,bumpScale:2.2,vertexColors:true,roughness:0.92}));m.userData.keepMap=true;return m;});
   const wb=new Map();for(const p of list){const k=chunkOf(p[0]+0.5,p[1]+0.5)*4+regAt(p[0],p[1]);if(!wb.has(k))wb.set(k,[]);wb.get(k).push(p);}
   for(const [k,ls] of wb){const r=k%4,wm=new THREE.Mesh(buildWallGeo(ls,'adv',RF[r],skip),wmats[r]);wm.userData.ownGeo=true;wm.castShadow=wm.receiveShadow=true;qGroups[(k/4)|0].add(wm);}
   levelGroup.userData.wmats=wmats;
@@ -168,7 +168,7 @@ function advDecorate(RF,RL,isW,isD,free){
     else if(key[0]==='#'){const g=GEO.props[key.slice(1)];if(g)instAt(g,MAT.model,items);}
     else{const b=baked(key,+size);if(b)instAt(b.geo,b.mat,items);}}
   if(rugs.length){const m=litMat({map:rugTex(),color:0xffffff,roughness:0.95,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});instAt(new THREE.PlaneGeometry(3.4,4.6).rotateX(-Math.PI/2).translate(0,0.006,0),m,rugs,new THREE.Color(1,1,1));}
-  if(waters.length){const m=litMat({color:0xffffff,transparent:true,opacity:0.62,roughness:0.08,metalness:0.25,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});instAt(new THREE.PlaneGeometry(7,7).rotateX(-Math.PI/2).translate(0,0.035,0),m,waters,new THREE.Color(1,1,1));}
+  for(const w of waters)GFX.waters.push({x:w.x,z:w.z,w:7,h:7,c:'#'+w.c.getHexString()});
   if(glows.length){const m=new THREE.MeshBasicMaterial({map:glowTex(),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false});
     instAt(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2).translate(0,0.02,0),m,glows.map(g=>({...g,k:2.2,c:tmpC.set(g.c).multiplyScalar(0.32).clone()})),new THREE.Color(1,1,1));}
 }
@@ -225,7 +225,7 @@ function advSyncExtra(dt,now){
 function advFlushMerge(sink){
   const groups=new Map(),white=new THREE.Color(1,1,1);
   for(const it of sink)for(const p of it.items){const k=chunkOf(p.x,p.z)+'|'+(it.mat===MAT.model?'m':'p');if(!groups.has(k))groups.set(k,[]);groups.get(k).push([it.geo,p,it.tint]);}
-  if(!MAT.propVC&&ASSET.propMat){MAT.propVC=ASSET.propMat.clone();MAT.propVC.vertexColors=true;grimMat(MAT.propVC,0.55,0.72);}
+  if(!MAT.propVC&&ASSET.propMat){MAT.propVC=ASSET.propMat.clone();MAT.propVC.vertexColors=true;delete MAT.propVC.userData.gfxF;grimMat(MAT.propVC,0.55,0.72);gfxHookMat(MAT.propVC,{gi:1});}
   const m4=new THREE.Matrix4(),n3=new THREE.Matrix3(),v=new THREE.Vector3(),c=new THREE.Color();
   for(const [k,list] of groups){
     const isM=k.endsWith('|m');let n=0;for(const [g] of list)n+=g.attributes.position.count;

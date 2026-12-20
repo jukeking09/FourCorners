@@ -1,20 +1,13 @@
-# Art credits (Four Corners, dark gothic art pass)
+# Art and graphics credits
 
-## 3D models (all CC0 1.0, public domain)
-- **KayKit Character Pack: Adventurers 1.0** by Kay Lousberg (kaylousberg.com), CC0. Heroes, hero animations, and the
-  held weapons, shields and books in `models/weapons.glb` (sword_1handed, sword_2handed(_color), axe_1handed, axe_2handed,
-  dagger, crossbow_1handed/2handed, staff, wand, spellbook_open/closed, shield_round/spikes/badge/square(+_color variants)).
-- **KayKit Character Pack: Skeletons 1.0** by Kay Lousberg, CC0. Enemies, enemy animations, skeleton weapons.
-- **KayKit Dungeon Remastered 1.0** by Kay Lousberg, CC0. Props, torches, banners, chests (`models/props.glb`).
+## Runtime libraries (no new npm dependencies were added for the graphics pass)
+- three.js r187 (MIT): renderer, `three/addons/objects/Reflector.js` (planar reflection, Ultra), `three/addons/utils/BufferGeometryUtils.js`.
+- postprocessing 6.x (zlib): EffectComposer, bloom, tone mapping, SMAA; the screen-space ambient occlusion is a custom `Effect` written for this game (depth-only, Poisson-disc kernel).
 
-## Textures, lighting, effects
-All stone, floor, wall, rug, rune, crack, beam and fog textures are procedural (canvas, generated at runtime). No third-party
-texture files are shipped. Fonts used for loot labels are the page's existing "Cormorant Garamond" (Google Fonts, OFL).
+## Generated in code (this project)
+All textures added by the graphics pass are generated procedurally at run time: fBm/turbulence/Worley noise, flow maps (curl noise),
+moss, dirt, frost, bark, cracked flagstones, the decal atlas (cracks, moss, grime, puddles, cobwebs, iron grate, scorch, leaf litter)
+and the foliage atlas (grass, fern, ivy, hanging moss). Fractal trees and roots are generated geometry.
 
-## Realistic-proportion characters: searched, not used
-We looked for freely licensed, animated, realistically proportioned fantasy characters reachable from GitHub/npm:
-- three.js `manual/examples/resources/models/knight` (Quaternius knight, CC0): only 6 clips (no attack/hit/death/cast).
-- pmndrs/market-assets characters (Kenney, CC0): blocky/toy-like, no combat clips.
-- three.js `Soldier.glb`, `Xbot.glb`, `Michelle.glb`: Mixamo-derived, redistribution terms unclear, not used.
-None covered idle/run/attack/hit/death/dodge/cast, so the KayKit rigs were kept and restyled instead: smaller heads,
-longer legs and a slightly longer spine (bone scaling at runtime), desaturated/darkened albedo, stronger rim light.
+## Models
+KayKit character, dungeon and weapon packs (CC0), unchanged.
