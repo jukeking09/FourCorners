@@ -5,8 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "python3 build.py && vite",
-    "build": "python3 build.py && vite build && rm -rf ../server/public && cp -r dist ../server/public",
-    "models": "node build_models.mjs"
+    "build": "python3 build.py && vite build && rm -rf ../server/public && cp -r dist ../server/public"
   },
   "dependencies": {
     "@colyseus/sdk": "^0.18.10",
@@ -14,7 +13,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
-    "@gltf-transform/cli": "^4.5.1",
+    "meshoptimizer": "^1.2.0",
     "vite": "^8.4.4"
   }
 }

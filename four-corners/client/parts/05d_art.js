@@ -12,6 +12,7 @@ function rarCol(r,isItem){if(r==null)r=0;if(typeof r==='string'){const m={common
 
 /* ---------- character proportions: smaller heads and a little more leg, so the chibi KayKit rigs read as adventurers ---------- */
 function artProportions(o,A,lift){
+  return null;/* the new bodies already have natural proportions */
   const list=[],hero=A.rig==='hero',_p=new THREE.Vector3();let foot=null;
   o.traverse(n=>{if(!n.isBone)return;const nm=n.name;
     if(nm==='head')list.push([n,hero?0.68:0.8,hero?0.68:0.8,hero?0.68:0.8]);
@@ -267,13 +268,13 @@ function artGates(now){
   const A=G.adv,sealed=A&&A.arenas&&A.arenas.some(a=>a.sealed);
   if(!sealed){if(ART.gates)ART.gates.count=0;return;}
   if(!ART.gates){ART.gates=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,WALL_H+0.3).translate(0,(WALL_H+0.3)/2,0),new THREE.MeshBasicMaterial({map:runeTex(),color:new THREE.Color('#ff5a3a'),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}),128);ART.gates.frustumCulled=false;scene.add(ART.gates);}
-  let n=0;for(const d of G.doorTiles){if(!d.gate||grid[d.t]!==2||n>=128)continue;const x=(d.t%N)+0.5,z=((d.t/N)|0)+0.5;dummy.position.set(x,0,z);dummy.rotation.set(0,d.orient==='h'?0:Math.PI/2,0);dummy.scale.set(1,1,1);dummy.updateMatrix();ART.gates.setMatrixAt(n++,dummy.matrix);}
+  let n=0;for(const d of G.doorTiles){if(!d.gate||grid[d.t]!==2||n>=128)continue;const x=(d.t%N)+0.5,z=((d.t/N)|0)+0.5;dummy.position.set(x,0,z);dummy.rotation.set(0,d.orient==='h'?Math.PI/2:0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();ART.gates.setMatrixAt(n++,dummy.matrix);}
   ART.gates.count=n;ART.gates.instanceMatrix.needsUpdate=true;ART.gates.material.opacity=0.6+0.25*Math.sin(now*4);
 }
 /* weapon racks in side rooms */
 function artRacks(){ART.racksBuilt=true;const R0=G.layout.racks;if(!R0||!R0.length)return;
   const g=merge([bx(0.08,1.1,0.08,'#3a2a1c',-0.55,0.55,0),bx(0.08,1.1,0.08,'#3a2a1c',0.55,0.55,0),bx(1.24,0.07,0.08,'#4a3624',0,0.95,0),bx(1.24,0.07,0.08,'#4a3624',0,0.45,0),bx(1.3,0.12,0.5,'#2e2a26',0,0.06,0)]);
-  const m=new THREE.InstancedMesh(g,MAT.model,R0.length);R0.forEach((r,i)=>{dummy.position.set(r.x*S,0,r.y*S);dummy.rotation.set(0,r.rot||0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);});m.castShadow=m.receiveShadow=true;m.userData.ownGeo=true;levelGroup.add(m);}
+  const kb=kitBox('rack',1.32,g),m=new THREE.InstancedMesh(kb[0],kb[1],R0.length);R0.forEach((r,i)=>{dummy.position.set(r.x*S,0,r.y*S);dummy.rotation.set(0,r.rot||0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);});m.castShadow=m.receiveShadow=true;levelGroup.add(m);}
 
 /* ---------- ground loot: beams by rarity and name labels ---------- */
 function beamMat(col){if(!ART.beamMat.has(col)){const m=new THREE.MeshBasicMaterial({map:beamTex(),color:new THREE.Color(col),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false});m.userData.shared=true;ART.beamMat.set(col,m);}return ART.beamMat.get(col);}

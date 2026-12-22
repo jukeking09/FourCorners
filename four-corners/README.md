@@ -47,7 +47,7 @@ npm run build      # builds the game and copies it into ../server/public
 
 `npm run dev` starts a local preview that reloads when you save. Online play needs the server, so for online testing run `npm run build` and then `npm start` in `server`.
 
-The code lives in `client/parts/`. `build.py` joins those files into `src/main.js`, packs the models from `models/` into `src/models_data.js`, and Vite bundles everything:
+The code lives in `client/parts/`. `build.py` joins those files into `src/main.js`, packs `models/` and `textures/` into `src/models_data.js`, and Vite bundles everything:
 
 | File | What's in it |
 |---|---|
@@ -56,11 +56,12 @@ The code lives in `client/parts/`. `build.py` joins those files into `src/main.j
 | 02_sim.js, 02b_touch.js | input, combat, bots; touch controls |
 | 03_flow.js, 03b_ui.js | menus, draft, Blood Pact, bracket, settings |
 | 04_net.js | online play (claude.ai rooms or this server) |
+| 05a_kit.js | surface materials, wall and floor textures, cloaks, flames |
 | 05_render.js, 05b_models.js | 3D scene, models, animations, bloom |
 | 06_hud.js, 07_main.js | on-screen HUD; main loop |
 
 ## Credits
 
-Characters, skeletons and dungeon props are from the KayKit packs by Kay Lousberg (kaylousberg.com), released under CC0. To rebuild the trimmed models, put the three packs from github.com/KayKit-Game-Assets in `client/kaykit/` and run `npm run models`.
+The art is listed in `CREDITS-ART.md`. The skeletons come from BodyParts3D (CC BY 4.0), so keep the credit line at the bottom of the game's menu. Everything else is CC0 or made for this game by the scripts in `client/artkit/` (they need the source packs named in that file, and their folder paths at the top of each script point to where those packs were on the build machine).
 
 Libraries: three.js (MIT), postprocessing (Zlib), Colyseus (MIT), Vite (MIT).

@@ -1,6 +1,7 @@
 /* ---------- glTF models (CC0 KayKit packs) and post-processing ---------- */
 const ASSET={clips:{hero:{},skel:{}},prop:{}};let assetsReady=false;const ADV_CULL_ACC=true;
-const MODEL_FILES=['knight','ranger','mage','rogue','barbarian','sk_minion','sk_rogue','sk_warrior','sk_mage','anim_hero','anim_skel','props','weapons'];
+const CHAR_FILES=['knight','ranger','mage','rogue','barbarian','monk','necro','sk_minion','sk_rogue','sk_warrior','sk_mage','ghoul','demon'];
+const MODEL_FILES=[...CHAR_FILES,'anim_hero','anim_skel','props','weapons'];
 function toFloatGeo(src,mx){
   const g=new THREE.BufferGeometry();
   for(const [name,a] of Object.entries(src.attributes)){
@@ -15,11 +16,12 @@ function toFloatGeo(src,mx){
   return g;
 }
 /* KayKit models share one small gradient atlas: keep it crisp (no bleeding between swatches) but light it like paint */
-function lambertFrom(m){const t=m.map;if(t){t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestMipmapLinearFilter;}return grimMat(litMat({map:t||null,color:t?0xffffff:(m.color||0xffffff),roughness:0.82}),0.55,0.72);}
+function lambertFrom(m){if(m.userData.kitGame)return m;const t=m.map;if(t){t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestMipmapLinearFilter;}return grimMat(litMat({map:t||null,color:t?0xffffff:(m.color||0xffffff),roughness:0.82}),0.55,0.72);}
 /* bake a prop node (with all its meshes) into one geometry, scaled so its largest side is `size` and its base sits at y=0 */
 /* wall-mounted variant: scale k (KayKit units), keep the height, back side flush at z=0 so it sits on a wall face; y0 lifts it */
 function bakeMount(name,k,y0){const b=bakeProp(name,1,true);if(!b)return null;const g=b.geo;g.computeBoundingBox();const bb=g.boundingBox;g.translate(-(bb.min.x+bb.max.x)/2,0,-bb.min.z);g.scale(k,k,k);g.translate(0,y0,0);g.computeBoundingSphere();return b;}
 function bakeProp(name,size,raw){
+  const kr=ASSET.prop[name];if(kr&&KIT.on){const g=kitGeo(kr);g.computeBoundingBox();const b=g.boundingBox,sz=Math.max(b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z)||1,k=size/sz;if(!raw){g.translate(-(b.min.x+b.max.x)/2,-b.min.y,-(b.min.z+b.max.z)/2);g.scale(k,k,k);}g.computeBoundingBox();g.computeBoundingSphere();return {geo:g,mat:ASSET.propMat};}
   const root=ASSET.prop[name];if(!root)return null;root.updateMatrixWorld(true);
   const inv=new THREE.Matrix4().copy(root.matrixWorld).invert(),geos=[];let mat=null;
   root.traverse(o=>{if(o.isMesh){const m=new THREE.Matrix4().multiplyMatrices(inv,o.matrixWorld);geos.push(toFloatGeo(o.geometry,m));mat=mat||o.material;}});
@@ -31,39 +33,44 @@ function bakeProp(name,size,raw){
   return {geo:merged,mat:ASSET.propMat||(ASSET.propMat=lambertFrom(mat))};
 }
 async function loadAssets(onProgress){
-  const L=new GLTFLoader();let done=0;
+  const L=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);let done=0;
   if(onProgress)onProgress(0.05);
   const data=(await import('./models_data.js')).default;
+  await kitLoad({a:b64(data.tex_detail_a),n:b64(data.tex_detail_n)});await kitLevelImgs(data);kitEnv(renderer);
   for(const f of MODEL_FILES){
     const s=atob(data[f]),bytes=new Uint8Array(s.length);for(let i=0;i<s.length;i++)bytes[i]=s.charCodeAt(i);
-    ASSET[f]=await L.parseAsync(bytes.buffer,'');done++;if(onProgress)onProgress(0.1+0.9*done/MODEL_FILES.length);
+    const gl0=ASSET[f]=await L.parseAsync(bytes.buffer,'');await kitLods(gl0);done++;if(onProgress)onProgress(0.1+0.9*done/MODEL_FILES.length);
   }
   for(const c of ASSET.anim_hero.animations)ASSET.clips.hero[c.name]=c;
   for(const c of ASSET.anim_skel.animations)ASSET.clips.skel[c.name]=c;
   for(const n of ASSET.props.scene.children)ASSET.prop[n.name]=n;
   ASSET.weap={};if(ASSET.weapons)for(const n of ASSET.weapons.scene.children)ASSET.weap[n.name]=n;
-  for(const f of MODEL_FILES.slice(0,9))mergeSkinned(ASSET[f].scene);
-  for(const f of MODEL_FILES.slice(0,9)){let mat=null;ASSET[f].scene.traverse(o=>{if(o.isMesh){mat=mat||charMat(o.material);o.material=mat;}});}
-  assetsReady=true;
+  const cm=kitGameMat({char:1});for(const f of CHAR_FILES){ASSET[f].scene.userData.h=2.4;ASSET[f].scene.traverse(o=>{if(o.isMesh)o.material=cm;});}
+  ASSET.propMat=kitGameMat();ASSET.weapSrc=kitGameMat({char:1});
+  for(const n of Object.values(ASSET.weap))n.traverse(o=>{if(o.isMesh)o.material=ASSET.weapSrc;});
+  assetsReady=true;kitSwap();
 }
 /* character material: painted look plus a rim light (backlit edge) shared by every actor through one uniform */
 const RIM={value:new THREE.Color(0x9ec5ff)};
 function rimHook(sh){sh.uniforms.uRim=(this&&this.userData&&this.userData.rim)||RIM;sh.fragmentShader='uniform vec3 uRim;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+GRIM_GLSL(0.6,0.8)).replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n{float rf=1.0-clamp(dot(normalize(normal),normalize(vViewPosition)),0.0,1.0);totalEmissiveRadiance+=uRim*(rf*rf*rf)*1.4;}');gfxPatch(sh,GFX_CHARF,this);}
 const GFX_CHARF={gi:2,sss:'skin'};
-function charMat(m){const t=m.map;if(t){t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestMipmapLinearFilter;}
+function charMat(m){if(m.userData.kitGame)return kitClone(m);const t=m.map;if(t){t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestMipmapLinearFilter;}
   const mat=litMat({map:t||null,color:t?0xffffff:(m.color||0xffffff),roughness:0.62,metalness:0.08});addRim(mat);return mat;}
 function addRim(mat){mat.onBeforeCompile=rimHook;mat.customProgramCacheKey=rimKey;return mat;}
 function rimKey(){return 'rim2|'+gfxKey(GFX_CHARF);}
-function cloneCharMat(src){const m=src.clone();m.userData={rim:{value:RIM.value.clone()}};m.onBeforeCompile=rimHook;m.customProgramCacheKey=rimKey;return m;}
+function cloneCharMat(src){if(src.userData.kitGame)return kitClone(src,{rim:1});const m=src.clone();m.userData={rim:{value:RIM.value.clone()}};m.onBeforeCompile=rimHook;m.customProgramCacheKey=rimKey;return m;}
 /* actor kinds: model file, rig (which clip set), height in world units, weapon prop for the right hand */
 const ACTOR={
-  knight:{f:'knight',rig:'hero',h:0.86},monk:{f:'barbarian',rig:'hero',h:0.84,hide:/Axe|Hat|Mug|Shield/},necro:{f:'sk_mage',rig:'skel',h:0.9,w:'w_staff'},minion:{f:'sk_minion',rig:'skel',h:0.6,w:'w_blade'},ranger:{f:'ranger',rig:'hero',h:0.84},mage:{f:'mage',rig:'hero',h:0.9},rogue:{f:'rogue',rig:'hero',h:0.82},
+  knight:{f:'knight',rig:'hero',h:0.86},monk:{f:'monk',rig:'hero',h:0.86},necro:{f:'necro',rig:'skel',h:0.88,w:'w_staff'},minion:{f:'sk_minion',rig:'skel',h:0.6,w:'w_blade'},ranger:{f:'ranger',rig:'hero',h:0.84},mage:{f:'mage',rig:'hero',h:0.9},rogue:{f:'rogue',rig:'hero',h:0.82},
   grunt:{f:'sk_minion',rig:'skel',h:0.72,w:'w_blade'},shooter:{f:'sk_rogue',rig:'skel',h:0.74,w:'w_crossbow'},elite:{f:'sk_warrior',rig:'skel',h:1.05,w:'w_axe'},
-  boss0:{f:'barbarian',rig:'hero',h:1.7},boss1:{f:'sk_mage',rig:'skel',h:1.75,w:'w_staff'},boss2:{f:'sk_warrior',rig:'skel',h:1.8,w:'w_axe'},boss3:{f:'sk_rogue',rig:'skel',h:1.75,w:'w_crossbow'},boss4:{f:'knight',rig:'hero',h:1.8},boss5:{f:'mage',rig:'hero',h:1.85},boss6:{f:'sk_warrior',rig:'skel',h:2.05,w:'w_axe'},
+  boss0:{f:'barbarian',rig:'hero',h:1.7,w:'w_axe'},boss1:{f:'sk_mage',rig:'skel',h:1.75,w:'w_staff'},boss2:{f:'sk_warrior',rig:'skel',h:1.8,w:'w_axe'},boss3:{f:'sk_rogue',rig:'skel',h:1.75,w:'w_crossbow'},boss4:{f:'knight',rig:'hero',h:1.8,w:'w_sword2'},boss5:{f:'mage',rig:'hero',h:1.85,w:'w_staff'},boss6:{f:'demon',rig:'hero',h:2.05,w:'w_axe'},
 };
 /* enemy models named by the simulation (e.model); heights scale from the grunt (e.scale) */
-const MODEL_DEF={sk_minion:{rig:'skel',w:'w_blade'},sk_rogue:{rig:'skel',w:'w_crossbow'},sk_warrior:{rig:'skel',w:'w_axe'},sk_mage:{rig:'skel',w:'w_staff'},barbarian:{rig:'hero'},knight:{rig:'hero'},mage:{rig:'hero'},rogue:{rig:'hero'},ranger:{rig:'hero'}};
-function enemyDef(e,fl){
+const MODEL_DEF={sk_minion:{rig:'skel',w:'w_blade'},sk_rogue:{rig:'skel',w:'w_crossbow'},sk_warrior:{rig:'skel',w:'w_axe'},sk_mage:{rig:'skel',w:'w_staff'},barbarian:{rig:'hero',w:'w_axe'},knight:{rig:'hero',w:'w_sword1'},mage:{rig:'hero',w:'w_staff'},rogue:{rig:'hero',w:'w_dagger'},ranger:{rig:'hero',w:'w_crossbow'},ghoul:{rig:'skel'},demon:{rig:'hero',w:'w_axe'}};
+function enemyDef(e,fl){const d=enemyDef0(e,fl);
+  /* half of the plain skeletons are flesh-eating ghouls instead (looks only) */
+  if(d.f==='sk_minion'&&!e.mini&&((e.id!=null?e.id:Math.round(e.hx||e.x))%5)<2)return {...d,f:'ghoul',w:null};return d;}
+function enemyDef0(e,fl){
   const base=e.type==='boss'?ACTOR['boss'+fl]:ACTOR[e.type];
   if(e.model&&MODEL_DEF[e.model]&&ASSET[e.model]){const d=MODEL_DEF[e.model];return {f:e.model,rig:d.rig,w:d.w,h:e.scale?0.72*e.scale:(base?base.h:0.72)};}
   if(base)return e.scale&&e.type!=='boss'?{...base,h:0.72*e.scale}:base;
@@ -89,6 +96,8 @@ function mergeSkinned(root){
   const m=new THREE.SkinnedMesh(g,r.material);m.name='Body';m.position.copy(r.position);m.quaternion.copy(r.quaternion);m.scale.copy(r.scale);
   r.parent.add(m);m.bind(r.skeleton,r.bindMatrix);for(const p of parts)p.parent.remove(p);
 }
+/* distant characters (and every one on Low) draw with the lighter index list */
+function actorLod(a,d){const lo=gfxI()<1||d>(gfxI()>=2?9:6);if(a.lodOn===lo)return;a.lodOn=lo;a.obj.traverse(n=>{if(n.isSkinnedMesh){const g=n.userData.g0||(n.userData.g0=n.geometry);n.geometry=lo&&g.userData.lodG?g.userData.lodG:g;}});}
 function makeActor(kind,tint){
   const A=typeof kind==='string'?ACTOR[kind]:kind,src=ASSET[A.f].scene,o=SkeletonUtils.clone(src);
   const base=src.userData.h||(src.userData.h=(()=>{const b=new THREE.Box3().setFromObject(src);return b.max.y-b.min.y||2.4;})());
@@ -97,7 +106,8 @@ function makeActor(kind,tint){
   o.traverse(n=>{if(n.isMesh){n.material=mat;if(n.isSkinnedMesh){if(!n.geometry.boundingSphere)n.geometry.computeBoundingSphere();const bs=n.geometry.boundingSphere.clone();bs.radius*=1.6;n.boundingSphere=bs;n.frustumCulled=true;}else n.frustumCulled=G.mapKind==='adv'||ADV_CULL_ACC;n.castShadow=true;if(A.hide&&A.hide.test(n.name))n.visible=false;}});
   o.scale.setScalar(A.h/base*1.05);
   let hand=null;o.traverse(n=>{if(!hand&&/handslot.?r/i.test(n.name))hand=n;});
-  if(A.w&&ASSET.prop[A.w]&&hand){const w=ASSET.prop[A.w].clone(true);w.position.set(0,0,0);w.traverse(n=>{if(n.isMesh){n.material=mat;n.castShadow=true;}});hand.add(w);}
+  const wsrc=A.w&&(ASSET.prop[A.w]||ASSET.weap[{w_sword1:'sword_1handed',w_sword2:'sword_2handed',w_dagger:'dagger'}[A.w]]);
+  if(wsrc&&hand){const w=wsrc.clone(true);w.position.set(0,0,0);w.traverse(n=>{if(n.isMesh){n.material=mat;n.castShadow=true;}});hand.add(w);}
   /* the blade: the first visible mesh in the right hand, from its grip to its tip (KayKit weapons point along +y) */
   let blade=null;
   if(hand){hand.traverse(n=>{if(blade||!n.isMesh||!n.visible)return;n.geometry.computeBoundingBox();const b=n.geometry.boundingBox;if(b.max.y-b.min.y>0.3)blade={node:n,b:new THREE.Vector3(0,Math.max(b.min.y,b.max.y*0.22),0),t:new THREE.Vector3(0,b.max.y,0)};});
@@ -106,6 +116,7 @@ function makeActor(kind,tint){
   const prop=artProportions(o,A,lift);
   const acc=[];o.traverse(n=>{if(n.isMesh&&!n.isSkinnedMesh&&n.visible)acc.push(n);});
   const a={acc,kind,rig:A.rig,grp,obj:o,mat,prop,hand,handL:(()=>{let l=null;o.traverse(n=>{if(!l&&/handslot.?l/i.test(n.name))l=n;});return l;})(),mixer:new THREE.AnimationMixer(o),cur:'',act:null,lockT:0,tint:tint?new THREE.Color(tint):null,blade,hitT:9,hitS:0,hx:0,hz:0,flashT:0,flashC:new THREE.Color(1,1,1),trail:null};
+  const cb=['cape1','cape2','cape3'].map(n=>o.getObjectByName(n));if(cb.every(Boolean))a.cape={b:cb};
   grp.userData.actor=a;return a;
 }
 function play(a,name,o={}){
@@ -119,7 +130,7 @@ function play(a,name,o={}){
 const clipDur=n=>{const c=ASSET.clips.hero[n]||ASSET.clips.skel[n];return c?c.duration:0.8;};
 /* per-frame pose on top of the clip: knockback lean away from the hit, and the hit flash */
 const _lv=new THREE.Vector3();
-function stepActor(a,dt,visible){a.lockT=Math.max(0,a.lockT-dt);if(!visible)return;a.mixer.update(dt);if(a.prop)artApplyProportions(a.prop);
+function stepActor(a,dt,visible){a.lockT=Math.max(0,a.lockT-dt);if(!visible)return;a.mixer.update(dt);if(a.prop)artApplyProportions(a.prop);stepCape(a,dt);if(KIT.on){let d=1e9;const g=a.grp.position;for(const c of camUse){const q=Math.hypot(c.x-g.x,c.z-g.z);if(q<d)d=q;}actorLod(a,d);}
   a.hitT+=dt;const o=a.obj;
   if(a.hitT<0.6){const t=a.hitT,k=(t<0.05?t/0.05:Math.exp(-(t-0.05)*9))*a.hitS;o.rotation.x=-a.hz*k*0.42;o.rotation.z=a.hx*k*0.42;o.position.set(-a.hx*k*0.12,0,-a.hz*k*0.12);}
   else if(o.rotation.x||o.rotation.z){o.rotation.x=o.rotation.z=0;o.position.set(0,0,0);}
@@ -133,7 +144,7 @@ function hitReact(a,sx,sz,strength,clip){
   if(clip&&!(a.atkClip&&a.lockT>0))play(a,clip,{once:true,restart:true,speed:1.7,hold:0.55,fade:0.04});
 }
 const _yAxis=new THREE.Vector3(0,1,0);
-function applyFlash(a,base,extra){const k=a.flashT/0.13;
+function applyFlash(a,base,extra){if(a.mat.userData.kitGame){const k0=a.flashT/0.13;if(k0>0){a.mat.emissive.copy(a.flashC);a.mat.emissiveIntensity=0.34*k0;return;}}const k=a.flashT/0.13;
   if(k>0){a.mat.emissive.copy(a.flashC);const m=a.flashMax||1.6;a.mat.emissiveIntensity=m<1?0.1+m*0.45*k:0.25+m*k;}
   else if(extra){a.mat.emissive.copy(extra.c);a.mat.emissiveIntensity=extra.i;}
   else{a.mat.emissive.setRGB(0,0,0);a.mat.emissiveIntensity=base||0;}}
@@ -216,7 +227,7 @@ void mainImage(const in vec4 inputColor,const in vec2 uv,out vec4 outputColor){
   g=pow(max(g,0.0),vec3(0.86));g=mix(g,g*g*(3.0-2.0*g),uCon);g=uLift+g*(1.0-uLift);
   float l2=dot(g,vec3(0.2126,0.7152,0.0722));g=mix(vec3(l2),g,uSat);
   outputColor=vec4(pow(clamp(g,0.0,1.0),vec3(2.2)),inputColor.a);}`;
-class GradeEffect extends Effect{constructor(){super('GradeEffect',GRADE_FRAG,{uniforms:new Map([['uShadow',new THREE.Uniform(new THREE.Color(0.38,0.47,0.62))],['uHigh',new THREE.Uniform(new THREE.Color(0.66,0.55,0.4))],['uSplit',new THREE.Uniform(0.55)],['uSat',new THREE.Uniform(0.85)],['uCon',new THREE.Uniform(0.34)],['uLift',new THREE.Uniform(-0.012)]])});}}
+class GradeEffect extends Effect{constructor(){super('GradeEffect',GRADE_FRAG,{uniforms:new Map([['uShadow',new THREE.Uniform(new THREE.Color(0.38,0.47,0.62))],['uHigh',new THREE.Uniform(new THREE.Color(0.66,0.55,0.4))],['uSplit',new THREE.Uniform(0.55)],['uSat',new THREE.Uniform(0.85)],['uCon',new THREE.Uniform(0.24)],['uLift',new THREE.Uniform(0.004)]])});}}
 /* painterly smoothing: a small 4-sector Kuwahara filter flattens texture noise into brush-like patches, blended over the image (desktop only) */
 const PAINT_FRAG=`uniform float uAmt;
 void mainImage(const in vec4 inputColor,const in vec2 uv,out vec4 outputColor){
@@ -235,7 +246,7 @@ function initFX(){
     bloomFx=new BloomEffect({mipmapBlur:true,luminanceThreshold:0.62,luminanceSmoothing:0.35,intensity:1.35,radius:0.78});
     toneFx=new ToneMappingEffect({mode:ToneMappingMode.AGX!=null?ToneMappingMode.AGX:ToneMappingMode.ACES_FILMIC});
     gradeFx=new GradeEffect();
-    vigFx=new VignetteEffect({offset:0.18,darkness:0.82});
+    vigFx=new VignetteEffect({offset:0.18,darkness:0.66});
     const ca=MOBILE?null:new ChromaticAberrationEffect({offset:new THREE.Vector2(0.0009,0.0006),radialModulation:true,modulationOffset:0.35});
     fxPass=ca?new EffectPass(orbitCam,bloomFx,toneFx,gradeFx,vigFx,ca):new EffectPass(orbitCam,bloomFx,toneFx,gradeFx,vigFx);composer.addPass(fxPass);
     const grain=new NoiseEffect({blendFunction:BlendFunction.OVERLAY,premultiply:false});grain.blendMode.opacity.value=MOBILE?0.05:0.11;
@@ -252,7 +263,9 @@ function drawViews(t,vs){
   for(const v of vs){
     const x=Math.round(v.r[0]*W),w=Math.round(v.r[2]*W),hh=Math.round(v.r[3]*H),y=H-Math.round(v.r[1]*H)-hh;
     scene.fog.near=v.fog[0];scene.fog.far=v.fog[1];
-    keyLightFor(v);
+    keyLightFor(v);{const up=!v.orbit&&v.cam.position.y<4;for(const m of upperMs)m.visible=up;
+      /* scenery far below the camera, or beyond the fog, is not drawn */
+      const cp=v.cam.position,R2=v.orbit?0:Math.min(26,(v.fog?v.fog[1]:27)+1);for(const m of kitMs){const c=m.geometry.boundingSphere.center;m.visible=Math.hypot(c.x-cp.x,c.z-cp.z)<R2+m.geometry.boundingSphere.radius*(v.orbit?0:1);}}
     /* during the race each view only shows its own corner of the dungeon */
     if(v.h&&G.phase==='race'&&!(G.intro&&G.intro.kind==='floor')&&G.mapKind!=='arena'){const m=N/2;CLIP[0].set(_cx.set(v.h.sx*S<m?-1:1,0,0),v.h.sx*S<m?m:-m);CLIP[1].set(_cx.set(0,0,v.h.sy*S<m?-1:1),v.h.sy*S<m?m:-m);renderer.clippingPlanes=CLIP;
       const qv=quadOf(Math.floor(v.h.sx/T),Math.floor(v.h.sy/T));qGroups.forEach((g,q)=>g.visible=q===qv);

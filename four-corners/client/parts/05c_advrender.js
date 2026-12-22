@@ -56,11 +56,11 @@ function build3DAdv(){
 function build3DAdvInner(L,RF,RL,RM,F,LK,M){
   ADVR={RF,RL,RM,mood:new Map()};curLook=LK;curMood=M;
   scene.fog.color.set(M.haze);clearCol.set(M.haze).multiplyScalar(0.55);setBackdrop(M);
-  hemi.color.set(M.sky);hemi.groundColor.set(M.gnd);hemi.intensity=M.hemiI*1.7*LF;sun.color.set(M.key);sun.intensity=M.keyI*2.4*LF;RIM.value.set(M.rim).multiplyScalar(M.rimI);setGrade(M);
+  hemi.color.set(M.sky);hemi.groundColor.set(M.gnd);hemi.intensity=M.hemiI*HEMI_K*LF;sun.color.set(M.key);sun.intensity=M.keyI*SUN_K*LF;RIM.value.set(M.rim).multiplyScalar(M.rimI);setGrade(M);
   const regAt=(x,y)=>L.regC[Math.min(L.GW-1,(y/CELL)|0)*L.GW+Math.min(L.GW-1,(x/CELL)|0)];
   /* floor */
   const [ftex,etex]=advFloorTexture(RF,RL);ftex.userData={};
-  const fmats=RL.map(Lk=>{const wet=Lk.fdeco==='puddle'||Lk.fdeco==='frost'||Lk.pat==='checker';const m=litMat({map:ftex,bumpMap:detailTex(Lk.pat),bumpScale:2.2,roughness:wet?0.95:0.84,metalness:0});if(!MOBILE&&wet)m.roughnessMap=roughTex(Lk.pat);gfxFloorMat(m);m.emissiveMap=etex;m.emissive=new THREE.Color(0xffffff);m.emissiveIntensity=1.4;return m;});
+  const fmats=RL.map(Lk=>{const wet=Lk.fdeco==='puddle'||Lk.fdeco==='frost'||Lk.pat==='checker';const m=floorMatFor(ftex,Lk.pat,wet);m.emissiveMap=etex;m.emissive=new THREE.Color(0xffffff);m.emissiveIntensity=1.4;return m;});
   const buckets=new Map(),stS=L.stairs?stairTiles(L.stairs).set:null;
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){if(grid[y*N+x]===1||(stS&&stS.has(y*N+x)))continue;const k=chunkOf(x+0.5,y+0.5)*4+regAt(x,y);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push([x,y]);}
   for(const [k,tiles] of buckets){const m=new THREE.Mesh(advFloorGeo(tiles),fmats[k%4]);m.receiveShadow=true;m.userData.ownGeo=true;qGroups[(k/4)|0].add(m);}
@@ -70,12 +70,12 @@ function build3DAdvInner(L,RF,RL,RM,F,LK,M){
   const isW=(x,y)=>x>=0&&y>=0&&x<N&&y<N&&grid[y*N+x]===1,doorSet=new Set(G.doorTiles.map(d=>d.t)),isD=(x,y)=>x>=0&&y>=0&&x<N&&y<N&&doorSet.has(y*N+x);
   const pillars=[],skip=new Set();
   if(assetsReady&&ASSET.prop.column)for(const [x,y] of list)if(!isW(x-1,y)&&!isW(x+1,y)&&!isW(x,y-1)&&!isW(x,y+1)&&x>0&&y>0&&x<N-1&&y<N-1&&!isD(x,y)){skip.add(y*N+x);tallT[y*N+x]=1;/* courtyard pillars become fractal trees (gfx pass) */if(!gfxCourtTile(x,y))pillars.push({x:x+0.5,z:y+0.5,r:regAt(x,y)});}
-  const wmats=RL.map(Lk=>{const wt=wallTex(Lk.wall),m=gfxWallMat(litMat({map:wt,bumpMap:wt,bumpScale:2.2,vertexColors:true,roughness:0.92}));m.userData.keepMap=true;return m;});
+  const wmats=RL.map(Lk=>{const m=wallMatFor(Lk.wall);m.userData.keepMap=true;return m;});
   const wb=new Map();for(const p of list){const k=chunkOf(p[0]+0.5,p[1]+0.5)*4+regAt(p[0],p[1]);if(!wb.has(k))wb.set(k,[]);wb.get(k).push(p);}
-  for(const [k,ls] of wb){const r=k%4,wm=new THREE.Mesh(buildWallGeo(ls,'adv',RF[r],skip),wmats[r]);wm.userData.ownGeo=true;wm.castShadow=wm.receiveShadow=true;qGroups[(k/4)|0].add(wm);}
+  for(const [k,ls] of wb){const r=k%4,wm=new THREE.Mesh(buildWallGeo(ls,'adv',RF[r],skip),wmats[r]);wm.userData.ownGeo=true;wm.castShadow=wm.receiveShadow=true;qGroups[(k/4)|0].add(wm);addUpper(ls.filter(([x,y])=>!skip.has(y*N+x)),RF[r],wmats[r],qGroups[(k/4)|0],G.doorTiles.filter(d=>chunkOf(d.t%N+0.5,((d.t/N)|0)+0.5)*4+regAt(d.t%N,(d.t/N)|0)===k));}
   levelGroup.userData.wmats=wmats;
   const stoneT=RF.map(f=>new THREE.Color(f.wall).lerp(new THREE.Color(0xffffff),0.55));
-  if(pillars.length){const b=baked(ASSET.prop.pillar?'pillar':'column',1);if(b){b.geo.computeBoundingBox();const bb=b.geo.boundingBox,wx=0.98/Math.max(0.05,bb.max.x-bb.min.x),wz=0.98/Math.max(0.05,bb.max.z-bb.min.z),hy=WALL_H/Math.max(0.05,bb.max.y-bb.min.y);instAt(b.geo,b.mat,pillars.map(p=>({...p,s:[wx,hy,wz],c:stoneT[p.r]})),stoneT[0]);}}
+  if(pillars.length){const b=baked(ASSET.prop.pillar?'pillar':'column',1);if(b){b.geo.computeBoundingBox();const bb=b.geo.boundingBox,wx=0.98/Math.max(0.05,bb.max.x-bb.min.x),wz=0.98/Math.max(0.05,bb.max.z-bb.min.z),hy=WALL_H/Math.max(0.05,bb.max.y-bb.min.y);instAt(b.geo,b.mat,pillars.map(p=>({...p,s:[wx,hy,wz],c:stoneT[p.r]})),stoneT[0]);if(KIT.on)instAt(b.geo,b.mat,pillars.map(p=>({...p,y:WALL_H-0.02,s:[wx*0.86,hy*1.1,wz*0.86],c:stoneT[p.r].clone().multiplyScalar(0.22)})),stoneT[0]);}}
   const cols=[];
   if(assetsReady&&ASSET.prop.column)for(let vy=1;vy<N;vy++)for(let vx=1;vx<N;vx++){
     const T4=[[vx-1,vy-1],[vx,vy-1],[vx-1,vy],[vx,vy]];let w=0,d=0,wx=0,wz=0,fx=0,fz=0;
@@ -91,13 +91,13 @@ function build3DAdvInner(L,RF,RL,RM,F,LK,M){
   for(const u of L.units){if(u.kind!=='boss'&&u.kind!=='mini')continue;const cx=u.x*S,cz=u.y*S,R0=u.kind==='boss'?Math.max(6,(u.cells?Math.sqrt(u.cells.length):3)*CELL*0.36):Math.max(4,(u.cells?Math.sqrt(u.cells.length):2)*CELL*0.34),nb=u.kind==='boss'?8:6;
     for(let i=0;i<nb;i++){const a=i/nb*Math.PI*2+Math.PI/nb,x=cx+Math.cos(a)*R0,z=cz+Math.sin(a)*R0;if(flo(x,z)&&torches.every(t=>(t.x-x)**2+(t.z-z)**2>2))torches.push({x,z,dx:0,dy:0,stand:true,big:u.kind==='boss',brazier:true,col:new THREE.Color(u.kind==='boss'?'#ff8a3a':'#d070ff')});}
     for(let i=0;i<(u.kind==='boss'?16:9);i++){const a=ra()*Math.PI*2,d=R0*(0.75+ra()*0.5),x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d;if(flo(x,z))arenaJunk.push({x,z,rot:ra()*6.28,kind:ra()<0.45?'rubble':(ra()<0.5?'#bones':'#skull')});}}
-  for(const kind of ['rubble','#bones','#skull']){const it=arenaJunk.filter(j=>j.kind===kind);if(!it.length)continue;if(kind[0]==='#'){const g=GEO.props[kind.slice(1)];if(g)instAt(g,MAT.model,it);}else{const b=assetsReady&&baked(ASSET.prop.rubble_large?'rubble_large':'rubble',0.9);if(b)instAt(b.geo,b.mat,it);}}
+  for(const kind of ['rubble','#bones','#skull']){const it=arenaJunk.filter(j=>j.kind===kind);if(!it.length)continue;if(kind[0]==='#'){const g=hashProp(kind.slice(1));if(g)instAt(g[0],g[1],it);}else{const b=assetsReady&&baked(ASSET.prop.rubble_large?'rubble_large':'rubble',0.9);if(b)instAt(b.geo,b.mat,it);}}
   const props={},rp=mulberry32(G.seed%9973+3);
   for(const p of L.props){const Lk=RL[p.region],Fr=RF[p.region],opts=Lk.props[p.kind]||[['#'+p.kind]],o=opts[Math.floor(rp()*opts.length)];
     let key=o[0];if(key[0]!=='#'&&!(assetsReady&&ASSET.prop[key]))key='#'+(p.kind==='deco'?Fr.deco:p.kind);
     (props[key]=props[key]||{size:o[1],list:[]}).list.push({x:p.x*S,z:p.y*S,rot:p.rot});}
   for(const [key,v] of Object.entries(props)){
-    if(key[0]==='#'){const g=GEO.props[key.slice(1)];if(g)instAt(g,key==='#ice'?MAT.ice:MAT.model,v.list);}
+    if(key[0]==='#'){const g=hashProp(key.slice(1));if(g)instAt(g[0],g[1],v.list);}
     else{const b=baked(key,v.size);if(b)instAt(b.geo,b.mat,v.list);}}
   if(assetsReady){const deco={},rw=mulberry32(G.seed%7919+11),tq=torches.map(t=>[t.x,t.z]),free=(x,z)=>tq.every(([a,b])=>(a-x)**2+(b-z)**2>0.8);
     const add=(name,wx,wy,dx,dy)=>{if(!isW(wx,wy)||isW(wx+dx,wy+dy)||isD(wx+dx,wy+dy)||!ASSET.prop[name])return;const x=wx+0.5+dx*0.5,z=wy+0.5+dy*0.5;if(!free(x,z))return;(deco[name]=deco[name]||[]).push({x:x+dx*0.01,z:z+dy*0.01,rot:Math.atan2(dx,dy)});};
@@ -110,7 +110,7 @@ function build3DAdvInner(L,RF,RL,RM,F,LK,M){
     advDecorate(RF,RL,isW,isD,free);}
   /* landmarks: the plaza fountain and the throne */
   const big=[];for(const u of L.units)if(u.kind==='plaza'||u.kind==='camp')big.push({x:u.x*S,z:u.y*S,k:u.kind==='plaza'?2.4:1.3});
-  if(big.length)instAt(GEO.fountain,MAT.model,big);
+  if(big.length){const kf=kitBox('fountain',1.15,GEO.fountain);instAt(kf[0],kf[1],big);}
   const water=[];for(const u of L.units)if(u.kind==='plaza'||u.kind==='camp')water.push({x:u.x*S,y:0.3*(u.kind==='plaza'?2.4:1.3),z:u.y*S,k:u.kind==='plaza'?2.4:1.3});
   if(water.length){const wm=new THREE.MeshBasicMaterial({color:0x5ee6a0,transparent:true,opacity:0.85});instAt(GEO.water,wm,water);}
   const bu=L.units.find(u=>u.kind==='boss');
@@ -119,25 +119,26 @@ function build3DAdvInner(L,RF,RL,RM,F,LK,M){
     const ch=baked('chair',1.4);if(ch)instAt(ch.geo,ch.mat,[{x:bu.x*S,z:bu.by0+1.2,rot:0}]);}
   /* torches and braziers: per-instance biome colours */
   if(torches.length){
-    const kkS=assetsReady&&baked('torch_mounted',0.42),kkT=assetsReady&&baked('torch_stand',1.25),sconce=kkS?kkS.geo:merge([bx(0.12,0.3,0.12,'#2b2f38',0,-0.12,0),bx(0.2,0.06,0.2,'#3b404c',0,0.04,0)]),stand=merge([bx(0.12,0.9,0.12,'#2b2f38',0,0.45,0),bx(0.36,0.12,0.36,'#3b404c',0,0.92,0)]);
-    const smL=[],stL=[];
-    flameMesh=new THREE.InstancedMesh(new THREE.ConeGeometry(0.075,0.24,7).translate(0,0.06,0),new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false}),torches.length);
+    const kkS=assetsReady&&baked('torch_mounted',0.42),kkT=assetsReady&&baked('torch_stand',1.25),kkB=assetsReady&&baked('brazier',1.15),sconce=kkS?kkS.geo:merge([bx(0.12,0.3,0.12,'#2b2f38',0,-0.12,0),bx(0.2,0.06,0.2,'#3b404c',0,0.04,0)]),stand=merge([bx(0.12,0.9,0.12,'#2b2f38',0,0.45,0),bx(0.36,0.12,0.36,'#3b404c',0,0.92,0)]);
+    const smL=[],stL=[],brL=[];
+    flameMesh=flameMake(torches.length);
     glowMesh=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.26,2),softGlowMat(0.9,'#ffffff'),torches.length);
     flameMesh.userData.own=true;glowMesh.userData.own=true;flameMesh.frustumCulled=glowMesh.frustumCulled=false;
     poolMesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:glowTex(),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}),torches.length*2);poolMesh.userData.ownGeo=true;poolMesh.userData.ownMat=true;poolMesh.frustumCulled=false;
     let np=0;
-    torches.forEach((t,i)=>{const sc=t.big?1.25:1;t.y=t.stand?(kkT?1.3*sc:1.08):1.22;t.fx=t.x+t.dx*0.12;t.fz=t.z+t.dy*0.12;t.ph=R()*6;t.sc=sc;
-      flameMesh.setColorAt(i,tmpC.copy(t.col).multiplyScalar(2.6));glowMesh.setColorAt(i,t.col);
+    torches.forEach((t,i)=>{const sc=t.big?1.25:1;t.y=t.stand?(t.brazier&&kkB?1.0*sc:kkT?1.3*sc:1.08):1.22;t.fx=t.x+t.dx*0.12;t.fz=t.z+t.dy*0.12;t.ph=R()*6;t.sc=sc;
+      flameMesh.setColorAt(i,tmpC.copy(t.col).multiplyScalar(1.7));glowMesh.setColorAt(i,t.col);
       dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);
-      if(t.stand)stL.push({x:t.x,z:t.z,k:sc});else if(kkS)smL.push({x:t.x+t.dx*0.02,y:0.9,z:t.z+t.dy*0.02,rot:Math.atan2(t.dx,t.dy)});else smL.push({x:t.fx,y:1.12,z:t.fz});
+      if(t.stand)(t.brazier&&kkB?brL:stL).push({x:t.x,z:t.z,k:sc,rot:t.ph});else if(kkS)smL.push({x:t.x+t.dx*0.02,y:0.9,z:t.z+t.dy*0.02,rot:Math.atan2(t.dx,t.dy)});else smL.push({x:t.fx,y:1.12,z:t.fz});
       if(t.stand){dummy.position.set(t.x,0.02,t.z);dummy.rotation.set(-Math.PI/2,0,0);dummy.scale.set(4.2*sc,4.2*sc,1);dummy.updateMatrix();torchPools.push({i:np,t,k:1});poolMesh.setMatrixAt(np++,dummy.matrix);}
       else{dummy.position.set(t.x+t.dx*0.02,1.2,t.z+t.dy*0.02);dummy.rotation.set(0,Math.atan2(t.dx,t.dy),0);dummy.scale.set(2.6,2.4,1);dummy.updateMatrix();torchPools.push({i:np,t,k:0.8});poolMesh.setMatrixAt(np++,dummy.matrix);
         dummy.position.set(t.x+t.dx*1.0,0.015,t.z+t.dy*1.0);dummy.rotation.set(-Math.PI/2,0,0);dummy.scale.set(3,3,1);dummy.updateMatrix();torchPools.push({i:np,t,k:0.55});poolMesh.setMatrixAt(np++,dummy.matrix);}
       torchList.push(t);});
     poolMesh.count=np;for(let i=0;i<np;i++)poolMesh.setColorAt(i,tmpC.set(0xffffff));poolMesh.instanceMatrix.needsUpdate=true;poolMesh.instanceColor.needsUpdate=true;flameMesh.instanceColor.needsUpdate=true;glowMesh.instanceColor.needsUpdate=true;
-    if(smL.length)instAt(sconce,kkS?kkS.mat:MAT.model,smL);if(stL.length){if(kkT)instAt(kkT.geo,kkT.mat,stL);else instAt(stand,MAT.model,stL);}
+    if(smL.length)instAt(sconce,kkS?kkS.mat:MAT.model,smL);if(brL.length)instAt(kkB.geo,kkB.mat,brL);if(stL.length){if(kkT)instAt(kkT.geo,kkT.mat,stL);else instAt(stand,MAT.model,stL);}
     levelGroup.add(flameMesh,glowMesh,poolMesh);
   }
+  kitDress(isW,isD,(x,y)=>stoneT[Math.min(3,regAt(x,y))],G.doorTiles);
   advMotes(RL);
   for(let i=0;i<4;i++)bossLights[i].visible=false;
   const lit=[[L.boss,FL().bossCol],...G.adv.minis.slice(0,3).map(m=>[{x:m.hx,y:m.hy},m.col])];
@@ -165,7 +166,7 @@ function advDecorate(RF,RL,isW,isD,free){
       if(D.glow||D.candles)for(let i=0;i<Math.min(slots.length,Math.min(2,D.candles||1));i++){const sl=slots[(i+nWall)%slots.length];glows.push({x:sl.x-sl.dx*0.15,z:sl.z-sl.dy*0.15,c:D.glow||F.torch});}}}
   for(const [k,items] of Object.entries(bag)){const [key,size]=k.split('|');
     if(key[0]==='@'){const b=baked(key.slice(1),0,true);if(b)instAt(b.geo,b.mat,items);}
-    else if(key[0]==='#'){const g=GEO.props[key.slice(1)];if(g)instAt(g,MAT.model,items);}
+    else if(key[0]==='#'){const g=hashProp(key.slice(1));if(g)instAt(g[0],g[1],items);}
     else{const b=baked(key,+size);if(b)instAt(b.geo,b.mat,items);}}
   if(rugs.length){const m=litMat({map:rugTex(),color:0xffffff,roughness:0.95,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});instAt(new THREE.PlaneGeometry(3.4,4.6).rotateX(-Math.PI/2).translate(0,0.006,0),m,rugs,new THREE.Color(1,1,1));}
   for(const w of waters)GFX.waters.push({x:w.x,z:w.z,w:7,h:7,c:'#'+w.c.getHexString()});
@@ -202,7 +203,7 @@ function advMoodStep(vs,dt){
 }
 function advViewMood(v){
   const st=v.mood;if(!st)return;
-  scene.fog.color.copy(st.haze);hemi.color.copy(st.sky);hemi.groundColor.copy(st.gnd);hemi.intensity=st.hemiI*1.7*LF;sun.color.copy(st.key);sun.intensity=st.keyI*2.4*LF;RIM.value.copy(st.rim);
+  scene.fog.color.copy(st.haze);hemi.color.copy(st.sky);hemi.groundColor.copy(st.gnd);hemi.intensity=st.hemiI*HEMI_K*LF;sun.color.copy(st.key);sun.intensity=st.keyI*SUN_K*LF;RIM.value.copy(st.rim);
 }
 /* exit stairs, champion beacons, revive rings */
 function reviveFx(h){const x=h.x*S,z=h.y*S,c=G.adv&&G.adv.kind==='pvp'?h.color:'#80ed99';ringFx(x,z,0.05,c,1.8,0.6,0.2);ringFx(x,z,0.9,'#fff2c0',1.1,0.5,0.1);sparkFx(x,z,0.2,c,30,0.9,{g:-4,up:3,life:1,jit:0.5,len:0.7});flashFx(x,z,0.8,'#e8ffe8',0.7,0.35);}
@@ -223,9 +224,12 @@ function advSyncExtra(dt,now){
 }
 /* static props of one chunk and one material become one merged mesh (instead of an instanced mesh per prop kind per chunk) */
 function advFlushMerge(sink){
-  const groups=new Map(),white=new THREE.Color(1,1,1);
+  const groups=new Map(),white=new THREE.Color(1,1,1),kitG=new Map();
+  for(const it of sink)if(it.geo.userData.kit)for(const p of it.items){const k=chunkOf(p.x,p.z)+'|'+((p.x/9)|0)+'|'+((p.z/9)|0);if(!kitG.has(k))kitG.set(k,[]);kitG.get(k).push([it.geo,p,it.tint]);}
+  for(const [k,l] of kitG){const mesh=new THREE.Mesh(kitMergePlaced(l),ASSET.propMat);mesh.castShadow=mesh.receiveShadow=true;mesh.userData.ownGeo=true;qGroups[parseInt(k)].add(mesh);kitMs.push(mesh);}
+  sink=sink.filter(it=>!it.geo.userData.kit);
   for(const it of sink)for(const p of it.items){const k=chunkOf(p.x,p.z)+'|'+(it.mat===MAT.model?'m':'p');if(!groups.has(k))groups.set(k,[]);groups.get(k).push([it.geo,p,it.tint]);}
-  if(!MAT.propVC&&ASSET.propMat){MAT.propVC=ASSET.propMat.clone();MAT.propVC.vertexColors=true;delete MAT.propVC.userData.gfxF;grimMat(MAT.propVC,0.55,0.72);gfxHookMat(MAT.propVC,{gi:1});}
+  if(!MAT.propVC&&ASSET.propMat&&!ASSET.propMat.userData.kitGame){MAT.propVC=ASSET.propMat.clone();MAT.propVC.vertexColors=true;delete MAT.propVC.userData.gfxF;grimMat(MAT.propVC,0.55,0.72);gfxHookMat(MAT.propVC,{gi:1});}
   const m4=new THREE.Matrix4(),n3=new THREE.Matrix3(),v=new THREE.Vector3(),c=new THREE.Color();
   for(const [k,list] of groups){
     const isM=k.endsWith('|m');let n=0;for(const [g] of list)n+=g.attributes.position.count;

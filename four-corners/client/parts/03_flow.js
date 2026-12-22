@@ -110,6 +110,7 @@ function showMenu(){
       <div class="box"><h3>Rules</h3><ul>
         ${rules[menuKind]}</ul></div>
     </div>
+    <p class="sub" style="font-size:12px;opacity:.65;margin:10px 0 0">Skeleton anatomy: BodyParts3D, © The Database Center for Life Science, CC BY 4.0, via open-anatomy-3d, modified. Bodies: MakeHuman (CC0). Stone and wood scans: ambientCG (CC0). Motion: KayKit (CC0).</p>
     ${menuKind==='race'?`<div class="row"><b style="margin-right:4px">Game length</b><div class="seg" id="len">${[3,5,7].map(n=>`<button class="btn${+SET.floors===n?' go':''}" data-n="${n}">${n} floors</button>`).join('')}</div><span class="hint" style="margin:0">${({3:'about 8 minutes',5:'about 13 minutes',7:'about 20 minutes'})[SET.floors]||''}</span></div>`:''}
     <div class="row"><button class="btn go" id="start">Continue</button><button class="btn" id="settings">Settings</button><span class="hint" style="margin:0">or press Enter</span></div>
   </div>`,k=>{if(isConfirm(k))menuGo();else if(/^Digit[1-4]$/.test(k)){const m=['2p','1p','online','watch'][+k.slice(5)-1];if(m!=='online'||online){menuMode=m;showMenu();}}});
@@ -121,7 +122,7 @@ function showMenu(){
 function bindLen(){ov.querySelectorAll('#len [data-n]').forEach(b=>b.onclick=()=>{SET.floors=+b.dataset.n;saveSettings();showMenu();});}
 function menuGo(){if(menuMode==='watch')startLocal('watch',[],menuKind);else if(menuMode==='online'){if(roomApi)showOnline();}else showClassSelect(menuMode);}
 function classCards(sel,cursor,p2){
-  return `<div class="classes">${CLASS_KEYS.map((c,i)=>{const C=CLASSES[c],b=C.base;return `<button class="cls${sel===c?' on':''}${p2?' p2':''}" data-c="${c}" style="${cursor===i&&sel!==c?'box-shadow:0 0 0 2px '+(p2?'#f72585':'#e9edf4'):''}">
+  return `<div class="classes">${CLASS_KEYS.map((c,i)=>{const C=CLASSES[c],b=C.base;return `<button class="cls${sel===c?' on':''}${p2?' p2':''}" data-c="${c}" style="${cursor===i&&sel!==c?'box-shadow:0 0 0 2px '+(p2?'#f72585':'#e9edf4'):''}"><img class="por" alt="" src="${PORTRAIT[c]}">
     <b style="color:${C.col}">${C.name}</b><i style="color:#8d97aa">${b.maxHp} HP · ${C.atk==='melee'?'melee':'ranged'}</i><span>${C.blurb}</span></button>`;}).join('')}</div>`;
 }
 function showClassSelect(mode){

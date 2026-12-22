@@ -7,7 +7,7 @@
    Poisson-disc scattering and L-system style fractal trees and roots. */
 const GFX={group:null,tex:{},texJobs:null,texReady:false,giTex:null,splatTex:null,regTex:null,kind:null,waters:[],pools:[],court:null,courtKey:'',
   shafts:null,refl:null,reflSpots:[],aoFx:null,aoPass:null,parts:null,emit:[],emitT:0,noteEl:null,slowN:0,lockAuto:false,buildMs:0,texMs:0};
-const GFXU={uGi:{value:null},uGiN:{value:54},uGiK:{value:1.25},uSplat:{value:null},uL1:{value:null},uL2:{value:null},uL3:{value:null},uTurb:{value:null},uFlow:{value:null},uTime:{value:0},
+const GFXU={uGi:{value:null},uGiN:{value:54},uGiK:{value:1.7},uSplat:{value:null},uL1:{value:null},uL2:{value:null},uL3:{value:null},uTurb:{value:null},uFlow:{value:null},uTime:{value:0},
   uKeyDir:{value:new THREE.Vector3(-0.55,1,-0.38).normalize()},uKeyCol:{value:new THREE.Color(0.6,0.6,0.7)},uTorchP:{value:new THREE.Vector3(0,-50,0)},uTorchC:{value:new THREE.Color(0,0,0)}};
 const gfxTierName=()=>GFX_TIERS[gfxI()];
 /* ---------- seeded noise (periodic, so every generated texture tiles) ---------- */
@@ -170,8 +170,8 @@ const GFX_POM=`
  vec3 d2=cross(dpy,nn),d1=cross(nn,dpx);vec3 T=d2*dux.x+d1*duy.x,B=d2*dux.y+d1*duy.y;float im=inversesqrt(max(max(dot(T,T),dot(B,B)),1e-14));T*=im;B*=im;
  vec3 V=normalize(vViewPosition);vec3 vt=vec3(dot(V,T),dot(V,B),dot(V,nn));float fade=1.0-smoothstep(5.0,11.0,length(vp));
  if(fade>0.01&&vt.z>0.06){float ls=1.0/float(FC_POM_N);vec2 dUV=vt.xy/max(vt.z,0.3)*uPom*fade*ls;
-  vec2 cuv=uvB,puv=uvB;float cl=0.0,pl=0.0;float hv=1.0-textureGrad(bumpMap,cuv,dux,duy).r,ph=hv;
-  for(int i=0;i<FC_POM_N;i++){if(cl>=hv)break;puv=cuv;ph=hv;pl=cl;cuv-=dUV;cl+=ls;hv=1.0-textureGrad(bumpMap,cuv,dux,duy).r;}
+  vec2 cuv=uvB,puv=uvB;float cl=0.0,pl=0.0;float hv=1.0-textureGrad(bumpMap,cuv,dux,duy).FC_H,ph=hv;
+  for(int i=0;i<FC_POM_N;i++){if(cl>=hv)break;puv=cuv;ph=hv;pl=cl;cuv-=dUV;cl+=ls;hv=1.0-textureGrad(bumpMap,cuv,dux,duy).FC_H;}
   float a=hv-cl,b=ph-pl;float w=a/(a-b+1e-5);cuv=mix(cuv,puv,clamp(w,0.0,1.0));gUvB=cuv;
   #ifdef USE_MAP
   gUvM=vMapUv+(cuv-uvB)*uPomMap;
@@ -181,9 +181,9 @@ const GFX_POM=`
 `;
 const GFX_FLOOR=`
 #ifdef FC_FLOOR
-{vec3 dts=texture2D(bumpMap,gUvB).rgb;vec3 dt=dts*1.65;float rugK=smoothstep(0.5,1.0,diffuseColor.a);vec3 base=diffuseColor.rgb*mix(vec3(1.0),dt,rugK);
+{vec4 dt4=texture2D(bumpMap,gUvB);vec3 dts=dt4.rgb;vec3 dt=dts*FC_DK;float rugK=smoothstep(0.5,1.0,diffuseColor.a);vec3 base=diffuseColor.rgb*mix(vec3(1.0),dt,rugK);
 #ifdef FC_SPLAT
- vec4 sp=texture2D(uSplat,vGW.xz/uGiN)*rugK;float h=clamp(dot(dts,vec3(0.4)),0.0,1.0);vec2 lu=vGW.xz*0.45;float n=texture2D(uTurb,vGW.xz*0.11).g;
+ vec4 sp=texture2D(uSplat,vGW.xz/uGiN)*rugK;float h=clamp(FC_HV,0.0,1.0);vec2 lu=vGW.xz*0.45;float n=texture2D(uTurb,vGW.xz*0.11).g;
  float wM=clamp((sp.r-h*0.55+0.22+(n-0.5)*0.25)*2.4,0.0,1.0)*step(0.02,sp.r);base=mix(base,texture2D(uL1,lu).rgb*mix(0.65,1.15,h)*1.25,wM);
  float wD=clamp((sp.g-h*0.35+0.12)*2.2,0.0,1.0)*step(0.02,sp.g);base=mix(base,texture2D(uL2,lu*1.3).rgb*(0.8+0.45*h),wD);
  float wF=clamp((sp.a-h*0.3+0.1)*1.8,0.0,0.85)*step(0.02,sp.a);base=mix(base,texture2D(uL3,lu*0.8).rgb,wF);
@@ -223,17 +223,18 @@ const GFX_SSS=`
 function gfxDefs(f){const i=gfxI(),D=[];
   if(f.gi&&GFX.giTex)D.push('FC_GI','FC_GIK '+(f.gi===2?'0.35':'1.0'));if(f.floor)D.push('FC_FLOOR');if(f.floor&&f.splat!==false&&GFX.splatTex&&GFX.texReady)D.push('FC_SPLAT');
   if(f.pom&&i>=2)D.push('FC_POM','FC_POM_N '+(i>=3?24:12));if(f.wear&&i>=1&&GFX.texReady)D.push('FC_WEAR');
-  if(f.sss&&i>=1){D.push('FC_SSS');if(f.sss==='attr')D.push('FC_SSSA','FC_SSS_MASK vSss.x');else D.push('FC_SSS_MASK fcSkin(diffuseColor.rgb)');}
+  if(f.sss&&i>=1){D.push('FC_SSS');if(f.sss==='attr')D.push('FC_SSSA','FC_SSS_MASK vSss.x');else if(f.sss==='kit')D.push('FC_SSS_MASK (kL==4.||kL==11.?1.:(kL==5.?.35:0.))');else D.push('FC_SSS_MASK fcSkin(diffuseColor.rgb)');}
   if(f.sway)D.push('FC_SWAY');if(f.base&&!D.length)D.push('FC_BASE');return D;}
 function gfxKey(f){return gfxDefs(f).join(',');}
 function gfxPatch(sh,f,mat){
-  const D=gfxDefs(f);if(!D.length)return;const def=D.map(d=>'#define '+d).join('\n')+'\n';
+  const D=gfxDefs(f);if(!D.length)return;const hA=!!(mat&&mat.normalMap&&mat.bumpMap);D.push(hA?'FC_H a':'FC_H r',hA?'FC_HV (dt4.a*0.95+0.05)':'FC_HV dot(dts,vec3(0.4))',hA?'FC_DK 2.9':'FC_DK 1.65');const def=D.map(d=>'#define '+d).join('\n')+'\n';
   Object.assign(sh.uniforms,GFXU);sh.uniforms.uPom=mat&&mat.userData.uPom||{value:0.02};sh.uniforms.uPomMap=mat&&mat.userData.uPomMap||{value:1};sh.uniforms.uSssTint=mat&&mat.userData.uSssTint||{value:new THREE.Color(1,0.45,0.32)};
   let v=sh.vertexShader,fr=sh.fragmentShader;
   v=def+v.replace('#include <common>','#include <common>\n'+GFX_VS_PARS).replace('#include <project_vertex>','#include <project_vertex>\n'+GFX_VS_MAIN);
   if(f.sway)v=v.replace('#include <begin_vertex>','#include <begin_vertex>\n{float sw=fcSway;vec4 ip=vec4(0.0,0.0,0.0,1.0);\n#ifdef USE_INSTANCING\nip=instanceMatrix*ip;\n#endif\nvec3 wp=(modelMatrix*vec4(position,1.0)).xyz;transformed.x+=sin(uTime*1.7+wp.x*1.3+wp.z*0.7)*0.06*sw;transformed.z+=cos(uTime*1.3+wp.z*1.1)*0.05*sw;}');
   fr=def+fr.replace('#include <common>','#include <common>\n'+GFX_FS_PARS)
     .replace('#include <bumpmap_pars_fragment>',THREE.ShaderChunk.bumpmap_pars_fragment.replace(/texture2D\( bumpMap, vBumpMapUv/g,'texture2D( bumpMap, gUvB'))
+    .replace('#include <normal_fragment_maps>',THREE.ShaderChunk.normal_fragment_maps.replace(/vNormalMapUv/g,'gUvB'))
     .replace(/void main\(\) \{/,'void main() {\n#ifdef USE_BUMPMAP\ngUvB=vBumpMapUv;\n#endif\n#ifdef USE_MAP\ngUvM=vMapUv;\n#endif\n'+GFX_POM)
     .replace('#include <map_fragment>',THREE.ShaderChunk.map_fragment.replace(/vMapUv/g,'gUvM')+GFX_FLOOR)
     .replace('#include <color_fragment>','#include <color_fragment>\n'+GFX_WEAR)
@@ -253,7 +254,7 @@ function gfxFloorMat(m){m.userData.gfxF={gi:1,floor:1,pom:1};m.userData.uPom={va
   m.onBeforeCompile=function(sh){gfxPatch(sh,this.userData.gfxF,this);};m.customProgramCacheKey=function(){return 'floor|'+gfxKey(this.userData.gfxF);};return m;}
 function gfxWallMat(m){m.userData.gfxF={gi:1,pom:1,wear:1};m.userData.uPom={value:0.012};m.userData.uPomMap={value:1};
   m.onBeforeCompile=function(sh){gfxPatch(sh,this.userData.gfxF,this);};m.customProgramCacheKey=function(){return 'wall|'+gfxKey(this.userData.gfxF);};return m;}
-function gfxMarkMaterials(){if(!scene)return;const seen=new Set();scene.traverse(o=>{const ms=o.material?(Array.isArray(o.material)?o.material:[o.material]):[];for(const m of ms){if(seen.has(m))continue;seen.add(m);if(m.userData&&(m.userData.gfxF||m.onBeforeCompile===rimHook))m.needsUpdate=true;}});
+function gfxMarkMaterials(){if(!scene)return;const seen=new Set();scene.traverse(o=>{const ms=o.material?(Array.isArray(o.material)?o.material:[o.material]):[];for(const m of ms){if(seen.has(m))continue;seen.add(m);if(m.userData&&(m.userData.gfxF||m.userData.kitGame||m.onBeforeCompile===rimHook))m.needsUpdate=true;}});
   for(const m of [MAT.model,MAT.propVC,ASSET.propMat])if(m)m.needsUpdate=true;}
 
 /* ---------- per-level context: what every tile is (solid, look, unit, door / path critical, distance to walls) ---------- */
@@ -523,7 +524,7 @@ function gfxFoliage(P,tips){const gb=new GfxGB(),dF=gfxDen('foliage'),dI=gfxDen(
     const V=hang?[1,1,0,0]:[0,0,1,1],SW=hang?[sway0,sway0,sway1,sway1]:[sway0,sway0,sway1,sway1];
     Ps.forEach((p,k)=>gb.v(p[0],p[1],p[2],nx,0.35,nz,k===0||k===3?u0:u1,V[k],col[0],col[1],col[2],1,{fcSss:[0.9,0],fcSway:[SW[k]]}));gb.tri(b,b+1,b+2);gb.tri(b,b+2,b+3);};
   for(const f of P.foliage){if(f.rank>dF)continue;const g=0.75+0.25*Math.sin(f.x*3.1+f.y),col=[0.8*g,0.95*g,0.7*g];
-    for(let k=0;k<2;k++){const a=f.rot+k*Math.PI/2;card(f.x,0,f.y,Math.cos(a),Math.sin(a),f.s*0.9,f.s*(f.t?0.85:1.0),f.t,col,0,1,false);}}
+    for(let k=0;k<2;k++){const a=f.rot+k*Math.PI/2;card(f.x,0,f.y,Math.cos(a),Math.sin(a),f.s*0.62,f.s*(f.t?0.52:0.56),f.t,col,0,1,false);}}
   for(const v of P.ivy){if(v.rank>dI)continue;const ax=Math.abs(v.dy),az=Math.abs(v.dx),t=v.rank<0.6?2:3;card(v.x+v.dx*0.025,WALL_H-0.02,v.y+v.dy*0.025,ax,az,0.75,v.s*1.3,t,[0.75,0.85,0.7],0,0.6,true);}
   for(let i=0;i<tips.length;i+=3){const p=tips[i];card(p.x,p.y,p.z,1,0,0.45,0.9,3,[0.7,0.75,0.62],0.1,1,true);}
   if(!gb.count())return;const m=gfxMat({map:gfxTex('foliage'),alphaTest:0.42,side:THREE.DoubleSide,vertexColors:true,roughness:0.78},{gi:1,sss:'attr',sway:1});m.userData.uSssTint={value:new THREE.Color(0.7,1.0,0.45)};
@@ -535,8 +536,8 @@ function gfxSssProps(P){const gb=new GfxGB(),m4=new THREE.Matrix4(),q=new THREE.
   const put=(o,x,y,z,ry,sx,sy,sz,col,sss,glow,rx=0,rz=0)=>{q.setFromEuler(e.set(rx,ry,rz));m4.compose(new THREE.Vector3(x,y,z),q,new THREE.Vector3(sx,sy,sz));gb.add(o,m4,col,{fcSss:[sss,glow]});};
   const r=mulberry32(((G.seed>>>0)^0x51ed27)>>>0),glows=[];
   for(const c of P.clutter){if(c.rank>dC)continue;const lk=c.lk;
-    if(c.t==='shroom'){const cyan=lk===1||lk===4,hue=cyan?[0.35,0.9,0.95]:[0.75,0.55,0.95];for(let k=0;k<3+Math.floor(r()*3);k++){const a=r()*6.28,d=r()*0.22,s=c.s*(0.6+r()*0.7),x=c.x+Math.cos(a)*d,z=c.y+Math.sin(a)*d,tl=(r()-0.5)*0.4;
-      put(parts.stem,x,0,z,a,s,s*(0.8+r()*0.6),s,[1,1,1],0.5,0,tl,0);put(parts.cap,x,(s-1)*0.02,z,a,s,s,s,hue,0.9,low?0:0.5,tl,0);}glows.push([c.x,c.y,cyan?'#30a0b0':'#7050a0',0.35]);}
+    if(c.t==='shroom'){const cyan=lk===1||lk===4,hue=cyan?[0.16,0.5,0.55]:[0.42,0.26,0.55];for(let k=0;k<3+Math.floor(r()*3);k++){const a=r()*6.28,d=r()*0.22,s=c.s*(0.6+r()*0.7),x=c.x+Math.cos(a)*d,z=c.y+Math.sin(a)*d,tl=(r()-0.5)*0.4;
+      put(parts.stem,x,0,z,a,s,s*(0.8+r()*0.6),s,[0.5,0.45,0.4],0.2,0,tl,0);put(parts.cap,x,(s-1)*0.02,z,a,s,s,s,hue,0.25,low?0:0.05,tl,0);}glows.push([c.x,c.y,cyan?'#30a0b0':'#7050a0',0.35]);}
     else if(c.t==='crystal'){const gold=lk===6,hue=gold?[1,0.78,0.35]:[0.55,0.85,1];for(let k=0;k<4+Math.floor(r()*3);k++){const a=r()*6.28,s=c.s*(0.6+r()*0.8);put(parts.crys,c.x+Math.cos(a)*0.12,0,c.y+Math.sin(a)*0.12,a,s,s,s,hue,1,low?0.15:0.55,(r()-0.5)*0.8,(r()-0.5)*0.8);}glows.push([c.x,c.y,gold?'#c09030':'#4090c0',0.45]);}
     else if(c.t==='candle'&&!low){for(let k=0;k<3+Math.floor(r()*3);k++){const a=r()*6.28,d=r()*0.2,h=0.08+r()*0.22,x=c.x+Math.cos(a)*d,z=c.y+Math.sin(a)*d;put(parts.wax,x,0,z,0,1,h,1,[1,1,1],0.9,0.06);put(parts.flame,x,h,z,0,1,1,1,[1,1,1],0,3.2);}glows.push([c.x,c.y,'#ffb060',0.55]);}}
   if(gb.count()){const m=gfxMat({vertexColors:true,roughness:0.45},{gi:1,sss:'attr'});m.userData.uSssTint={value:new THREE.Color(1,0.7,0.5)};gfxAdd(new THREE.Mesh(gb.build(),m));}
@@ -665,7 +666,7 @@ function gfxBuildLevel(kind){
     for(const k of ['giTex','splatTex','regTex'])if(GFX[k])GFX[k].dispose();
     let t3=performance.now();GFX.giTex=gfxGI(C,extra);GFX.tm.gi=performance.now()-t3;t3=performance.now();GFX.splatTex=gfxSplat(C);GFX.tm.splat=performance.now()-t3;GFX.regTex=gfxRegionTex(C);GFX.levelKey=key;GFX.planMs=performance.now()-t0;}
   const C=GFX.ctx,P=GFX.plan;GFXU.uGi.value=GFX.giTex;GFXU.uGiN.value=N;GFXU.uSplat.value=GFX.splatTex;
-  for(const m of [MAT.model,MAT.propVC,ASSET.propMat])if(m)gfxHookMat(m,{gi:1});
+  for(const m of [MAT.model,MAT.propVC,ASSET.propMat])if(m&&!m.userData.kitGame)gfxHookMat(m,{gi:1});
   if(motes){motes.visible=false;motes=null;}
   if(GFX.texReady){gfxBindTex();gfxDecals(P);gfxWater(P);gfxLava(P);const tips=gfxTrees(P);gfxFoliage(P,tips);gfxSssProps(P);gfxRubble(P,C);gfxArenas(P);if(gfxI()>=2)gfxShafts(ART.shaftList);}
   else if(!GFX.texJobs)setTimeout(gfxPumpTextures,0);

@@ -155,7 +155,7 @@ const ETYPES={
 /* the order new monsters show up in; a game of any length meets all of them by its last floor */
 const ENEMY_UNLOCK=['grunt','shooter','charger','archer','bomber','caster','guard','leaper','summoner'];
 const MINI_TYPES=['brute','warlock','deadeye','blademaster'];
-const BOSS_MODELS=[['barbarian',1.7],['sk_mage',1.75],['sk_warrior',1.8],['sk_rogue',1.75],['knight',1.8],['mage',1.85],['sk_warrior',2.05]];
+const BOSS_MODELS=[['barbarian',1.7],['sk_mage',1.75],['sk_warrior',1.8],['sk_rogue',1.75],['knight',1.8],['mage',1.85],['demon',2.05]];
 const ROOM_THEMES=['crypt','library','armory','flooded','shrine','barracks','storeroom','ossuary'];
 const THEME_FOES={crypt:['caster','summoner','grunt'],library:['caster','archer','summoner'],armory:['guard','charger','shooter'],flooded:['leaper','bomber','archer'],
   shrine:['caster','guard','archer'],barracks:['charger','guard','grunt'],storeroom:['bomber','grunt','shooter'],ossuary:['summoner','leaper','grunt']};

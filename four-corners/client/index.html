@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Four Corners playtest</title>
-<meta name="claude:search" content="A third-person 3D pixel-art dungeon race for up to four players, online or split-screen, with animated low-poly knights, mages and skeletons, glowing torches and bloom lighting. Pick a Knight, Ranger, Mage or Rogue, start in a corner of the dungeon, fight through rooms that lock until cleared, collect two keys to open the boss gate, and race rivals to the boss for gold, silver, bronze or wooden. Then draft artifacts and settle it in a one-on-one duel bracket, roguelike style. Or play the Adventure: one big shared dungeon with four biomes, endless co-op floors with revives, or a PvP free-for-all to a score.">
+<meta name="claude:search" content="A third-person dark fantasy dungeon action RPG for up to four players, online, split-screen or with bots. Pick a Knight, Ranger, Mage, Rogue, Monk or Necromancer and fight armoured skeletons, ghouls and seven bosses through torch-lit gothic halls. Play a race, a shared co-op dungeon or player versus player. Realistic 3D look in the spirit of Diablo and Path of Exile; works on phones with touch controls.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -74,7 +74,8 @@ kbd{font:700 13px Inter,sans-serif;background:#222a3a;border:1px solid #38445c;b
 .lost{opacity:.4;text-decoration:line-through}
 .won{color:var(--gold)}
 .classes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:10px;margin:10px 0}
-.cls{display:flex;flex-direction:column;gap:4px;text-align:left;font:inherit;color:var(--ink);background:#0b0f16;border:2px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;min-height:44px}
+.por{display:block;width:calc(100% + 28px);margin:-12px -14px 6px;height:clamp(84px,17vh,132px);object-fit:cover;object-position:50% 18%;border-radius:10px 10px 0 0;-webkit-mask-image:linear-gradient(#000 72%,transparent);mask-image:linear-gradient(#000 72%,transparent)}
+.cls{overflow:hidden;display:flex;flex-direction:column;gap:4px;text-align:left;font:inherit;color:var(--ink);background:#0b0f16;border:2px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;min-height:44px}
 .cls b{font-family:"Cormorant Garamond",Georgia,serif;font-size:22px}.cls span{color:#b9c2d1;font-size:14px}.cls i{font-style:normal;font-size:13px;font-weight:700}
 .cls.on{border-color:var(--gold);background:#17140b}.cls.p2{border-color:#f72585;background:#1a0c14}.cls.on.p2{box-shadow:inset 0 0 0 2px #f72585}
 .pick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0}
